@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=12" />
+    <link rel="stylesheet" href="./styles.css?v=15" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -68,11 +68,11 @@
             <span id="kpi-avg-value" class="summary-value tabular">—</span>
             <span class="summary-unit">mg/dL</span>
           </div>
-          <span id="kpi-avg-meta" class="summary-sub">Target 70–180 mg/dL</span>
+          <span id="kpi-avg-meta" class="summary-sub">Context targets</span>
         </div>
 
         <div class="summary-card">
-          <span class="summary-label">In Range (70–180)</span>
+          <span id="kpi-tir-label" class="summary-label">In Range</span>
           <div class="summary-value-row">
             <span id="kpi-tir-value" class="summary-value tabular">—</span>
             <span class="summary-unit">%</span>
@@ -115,7 +115,6 @@
                       min="20"
                       max="600"
                       step="1"
-                      placeholder="112"
                       class="text-input mono-input quick-glucose-input"
                     />
                     <span class="input-suffix">mg/dL</span>
@@ -376,9 +375,19 @@
             </div>
           </div>
 
-          <!-- Independent Factor Overlay Toggles -->
-          <div class="overlay-bar" role="group" aria-label="Toggle factor overlays">
-            <span class="overlay-label">Overlays:</span>
+          <!-- Independent Glucose & Factor Overlay Toggles -->
+          <div class="overlay-bar" role="group" aria-label="Toggle glucose and factor overlays">
+            <span class="overlay-label">Glucose:</span>
+            <button type="button" class="overlay-toggle is-active" data-overlay="daytime" aria-pressed="true">
+              <span class="line-swatch swatch-daytime" aria-hidden="true"></span>
+              Daytime
+            </button>
+            <button type="button" class="overlay-toggle is-active" data-overlay="fasting" aria-pressed="true">
+              <span class="line-swatch swatch-fasting" aria-hidden="true"></span>
+              Fasting
+            </button>
+            <span class="overlay-divider" aria-hidden="true"></span>
+            <span class="overlay-label">Factors:</span>
             <button type="button" class="overlay-toggle is-active" data-overlay="exercise" aria-pressed="true">
               <span class="factor-swatch swatch-exercise" aria-hidden="true"></span>
               Exercise
@@ -491,6 +500,6 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./app.js?v=12" defer></script>
+    <script src="./app.js?v=15" defer></script>
   </body>
 </html>

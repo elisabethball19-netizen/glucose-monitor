@@ -645,6 +645,27 @@ select:focus-visible {
   color: var(--text);
 }
 
+.line-swatch {
+  width: 14px;
+  height: 0;
+  flex-shrink: 0;
+}
+
+.swatch-daytime {
+  border-top: 2.5px solid #0f172a;
+}
+
+.swatch-fasting {
+  border-top: 2.5px dashed #0284c7;
+}
+
+.overlay-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border-strong);
+  margin: 0 2px;
+}
+
 .factor-swatch {
   width: 9px;
   height: 9px;
@@ -1102,6 +1123,11 @@ select:focus-visible {
 .log-meta-text {
   font-size: 0.8125rem;
   color: var(--text-muted);
+}
+
+.log-range-hint {
+  font-size: 0.75rem;
+  color: var(--text-subtle);
 }
 
 .log-factors-line {

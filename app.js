@@ -16,6 +16,8 @@
     'Stress',
   ];
   const LOW_TARGET = 70;
+  const FASTING_HIGH_TARGET = 99;
+  const FASTING_IMPAIRED_HIGH = 125;
   const HIGH_TARGET = 180;
   const URGENT_LOW = 54;
   const VERY_HIGH = 250;
@@ -127,6 +129,7 @@
     customFactors: [],
     selectedContext: '',
     autoOpenedFactor: null,
+    fastingManualOverride: false,
     activeFactors: {
       food: false,
       exercise: false,
@@ -138,6 +141,8 @@
     chartRange: '7', // '7' | '14' | '30' | 'all'
     chartContext: 'all',
     chartOverlays: {
+      daytime: true,
+      fasting: true,
       exercise: true,
       food: true,
       otcMeds: true,
@@ -160,6 +165,7 @@
     kpiLatestMeta: document.getElementById('kpi-latest-meta'),
     kpiAvgVal: document.getElementById('kpi-avg-value'),
     kpiAvgMeta: document.getElementById('kpi-avg-meta'),
+    kpiTirLabel: document.getElementById('kpi-tir-label'),
     kpiTirVal: document.getElementById('kpi-tir-value'),
     kpiTirMeta: document.getElementById('kpi-tir-meta'),
     kpiFactorsVal: document.getElementById('kpi-factors-value'),
@@ -590,6 +596,8 @@
     }
 
     el.setNowBtn.addEventListener('click', setTimestampToNow);
+    el.timestampInput.addEventListener('input', syncAutoFastingDuration);
+    el.timestampInput.addEventListener('change', syncAutoFastingDuration);
 
     el.contextPills.addEventListener('click', (e) => {
       const removeBtn = e.target.closest('[data-remove-factor]');
@@ -633,10 +641,19 @@
       }
     });
 
+    el.contextTimingInput.addEventListener('input', () => {
+      if (state.selectedContext === 'Fasting') {
+        state.fastingManualOverride = true;
+      }
+    });
+
     el.contextTimingPresets.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-timing-val]');
       if (!btn) return;
       el.contextTimingInput.value = btn.dataset.timingVal || '';
+      if (state.selectedContext === 'Fasting') {
+        state.fastingManualOverride = true;
+      }
     });
 
     el.exerciseTypeBtns.forEach((btn) => {
@@ -713,6 +730,15 @@
 
     el.chartContextFilter.addEventListener('change', () => {
       state.chartContext = el.chartContextFilter.value;
+      if (state.chartContext === 'Fasting' && !state.chartOverlays.fasting) {
+        setOverlayState('fasting', true);
+      } else if (
+        state.chartContext !== 'all' &&
+        state.chartContext !== 'Fasting' &&
+        !state.chartOverlays.daytime
+      ) {
+        setOverlayState('daytime', true);
+      }
       state.inspectedId = null;
       renderChart();
       renderSummary();
@@ -723,9 +749,16 @@
         const key = btn.dataset.overlay;
         if (!key) return;
         const next = !state.chartOverlays[key];
-        state.chartOverlays[key] = next;
-        btn.classList.toggle('is-active', next);
-        btn.setAttribute('aria-pressed', String(next));
+        setOverlayState(key, next);
+        if (key === 'daytime' || key === 'fasting') {
+          if (state.inspectedId) {
+            const inspected = state.entries.find((item) => item.id === state.inspectedId);
+            if (inspected && typeof inspected.glucoseMgDl === 'number' && !isVisibleGlucoseEntry(inspected)) {
+              state.inspectedId = null;
+            }
+          }
+          renderSummary();
+        }
         renderChart();
       });
     });
@@ -758,6 +791,7 @@
   // --- Form Logic ---
   function setTimestampToNow() {
     el.timestampInput.value = toLocalDateTimeInput(new Date());
+    syncAutoFastingDuration();
   }
 
   function toLocalDateTimeInput(date) {
@@ -768,6 +802,44 @@
     );
   }
 
+  function getLatestFoodEntryBefore(readingTs, excludeId) {
+    if (!Number.isFinite(readingTs)) return null;
+    let latest = null;
+    for (const entry of state.entries) {
+      if (excludeId && entry.id === excludeId) continue;
+      if (!Number.isFinite(entry.timestamp) || entry.timestamp >= readingTs) continue;
+      const hasFood =
+        Boolean(entry.factors?.food) ||
+        normalizeContextName(entry.context) === 'After Meal';
+      if (!hasFood) continue;
+      if (!latest || entry.timestamp > latest.timestamp) {
+        latest = entry;
+      }
+    }
+    return latest;
+  }
+
+  function computeFastingHoursFromPriorFood() {
+    const readingTs = new Date(el.timestampInput.value).getTime();
+    if (!Number.isFinite(readingTs)) return null;
+    const editingId = el.editingId.value.trim();
+    const priorFood = getLatestFoodEntryBefore(readingTs, editingId);
+    if (!priorFood) return null;
+    const hours = Math.round(((readingTs - priorFood.timestamp) / 3600000) * 10) / 10;
+    if (!Number.isFinite(hours) || hours < 0 || hours > 720) return null;
+    return hours;
+  }
+
+  function syncAutoFastingDuration() {
+    if (state.selectedContext !== 'Fasting' || state.fastingManualOverride) return;
+    const schema = getContextSchema('Fasting');
+    const autoHours = computeFastingHoursFromPriorFood();
+    el.contextTimingInput.value =
+      autoHours !== null
+        ? String(autoHours)
+        : String(schema?.defaultTiming ?? 12);
+  }
+
   function selectContext(nextCtx, autoLinkFactor) {
     if (autoLinkFactor && state.autoOpenedFactor) {
       state.activeFactors[state.autoOpenedFactor] = false;
@@ -775,11 +847,22 @@
     }
 
     state.selectedContext = nextCtx;
+    state.fastingManualOverride = false;
     const schema = getContextSchema(nextCtx);
 
     if (schema) {
-      el.contextTimingInput.value =
-        schema.defaultTiming !== undefined ? String(schema.defaultTiming) : '';
+      if (nextCtx === 'Fasting') {
+        const autoHours = computeFastingHoursFromPriorFood();
+        el.contextTimingInput.value =
+          autoHours !== null
+            ? String(autoHours)
+            : schema.defaultTiming !== undefined
+              ? String(schema.defaultTiming)
+              : '';
+      } else {
+        el.contextTimingInput.value =
+          schema.defaultTiming !== undefined ? String(schema.defaultTiming) : '';
+      }
       el.contextNoteInput.value = '';
       if (autoLinkFactor && schema.linkedFactor) {
         state.activeFactors[schema.linkedFactor] = true;
@@ -830,6 +913,8 @@
       el.contextTimingBlock.hidden = false;
       el.contextTimingLabel.textContent = schema.timingLabel;
       el.contextTimingUnit.textContent = schema.timingUnit;
+      el.contextTimingInput.step = schema.timingUnit === 'hrs' ? '0.1' : '1';
+      el.contextTimingInput.inputMode = schema.timingUnit === 'hrs' ? 'decimal' : 'numeric';
       el.contextTimingPresets.innerHTML = schema.presets
         .map(
           (p) =>
@@ -1009,7 +1094,10 @@
             showFormError(`Enter a valid ${schema.timingUnit} value for ${state.selectedContext}.`);
             return;
           }
-          timingValue = Math.round(parsedTiming);
+          timingValue =
+            schema.timingUnit === 'hrs'
+              ? Math.round(parsedTiming * 10) / 10
+              : Math.round(parsedTiming);
         }
       }
       const note = !el.contextNoteWrap.hidden ? el.contextNoteInput.value.trim() : '';
@@ -1070,6 +1158,7 @@
     setTimestampToNow();
     state.selectedContext = '';
     state.autoOpenedFactor = null;
+    state.fastingManualOverride = false;
     el.contextTimingInput.value = '';
     el.contextNoteInput.value = '';
     state.activeFactors = {
@@ -1157,8 +1246,9 @@
     showFormError('');
     syncContextPillsUI();
 
-    el.contextTimingInput.value =
-      cd.timingValue !== null && cd.timingValue !== undefined ? String(cd.timingValue) : '';
+    const hasSavedTiming = cd.timingValue !== null && cd.timingValue !== undefined;
+    state.fastingManualOverride = state.selectedContext === 'Fasting' && hasSavedTiming;
+    el.contextTimingInput.value = hasSavedTiming ? String(cd.timingValue) : '';
     el.contextNoteInput.value = cd.note || '';
 
     syncFactorUI();
@@ -1204,12 +1294,88 @@
     });
   }
 
-  function getGlucoseStatus(val) {
-    if (val < URGENT_LOW) return { label: 'Urgent Low', glyph: '▼', cls: 'status-danger', color: '#dc2626' };
-    if (val < LOW_TARGET) return { label: 'Low', glyph: '▽', cls: 'status-warn', color: '#d97706' };
-    if (val <= HIGH_TARGET) return { label: 'In Range', glyph: '●', cls: 'status-in-range', color: '#15803d' };
-    if (val <= VERY_HIGH) return { label: 'Elevated', glyph: '△', cls: 'status-warn', color: '#d97706' };
-    return { label: 'Very High', glyph: '▲', cls: 'status-danger', color: '#dc2626' };
+  function setOverlayState(key, isActive) {
+    state.chartOverlays[key] = isActive;
+    el.overlayBtns.forEach((btn) => {
+      if (btn.dataset.overlay === key) {
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      }
+    });
+  }
+
+  function isFastingEntry(entry) {
+    return normalizeContextName(entry?.context) === 'Fasting';
+  }
+
+  function isVisibleGlucoseEntry(entry) {
+    if (!entry || typeof entry.glucoseMgDl !== 'number') return false;
+    return isFastingEntry(entry)
+      ? state.chartOverlays.fasting
+      : state.chartOverlays.daytime;
+  }
+
+  function getActiveChartTargetMode() {
+    if (state.chartContext === 'Fasting') {
+      return { mode: 'fasting', range: getTargetRangeForContext('Fasting') };
+    }
+    if (state.chartContext !== 'all') {
+      return { mode: 'daytime', range: getTargetRangeForContext(state.chartContext) };
+    }
+    if (state.chartOverlays.fasting && !state.chartOverlays.daytime) {
+      return { mode: 'fasting', range: getTargetRangeForContext('Fasting') };
+    }
+    if (state.chartOverlays.daytime && !state.chartOverlays.fasting) {
+      return { mode: 'daytime', range: getTargetRangeForContext('After Meal') };
+    }
+    if (!state.chartOverlays.daytime && !state.chartOverlays.fasting) {
+      return { mode: 'none', range: getTargetRangeForContext('all') };
+    }
+    return { mode: 'all', range: getTargetRangeForContext('all') };
+  }
+
+  function getTargetRangeForContext(ctx) {
+    const normalized = normalizeContextName(ctx);
+    if (normalized === 'Fasting') {
+      return {
+        low: LOW_TARGET,
+        high: FASTING_HIGH_TARGET,
+        label: `${LOW_TARGET}–${FASTING_HIGH_TARGET}`,
+        isFasting: true,
+      };
+    }
+    return {
+      low: LOW_TARGET,
+      high: HIGH_TARGET,
+      label: `${LOW_TARGET}–${HIGH_TARGET}`,
+      isFasting: false,
+    };
+  }
+
+  function getGlucoseStatus(val, ctx) {
+    const range = getTargetRangeForContext(ctx);
+    if (val < URGENT_LOW) {
+      return { label: 'Urgent Low', glyph: '▼', cls: 'status-danger', color: '#dc2626', range };
+    }
+    if (val < range.low) {
+      return { label: 'Low', glyph: '▽', cls: 'status-warn', color: '#d97706', range };
+    }
+    if (val <= range.high) {
+      return { label: 'In Range', glyph: '●', cls: 'status-in-range', color: '#15803d', range };
+    }
+    if (range.isFasting) {
+      if (val <= FASTING_IMPAIRED_HIGH) {
+        return { label: 'Elevated', glyph: '△', cls: 'status-warn', color: '#d97706', range };
+      }
+      if (val <= VERY_HIGH) {
+        return { label: 'High', glyph: '▲', cls: 'status-danger', color: '#dc2626', range };
+      }
+      return { label: 'Very High', glyph: '▲', cls: 'status-danger', color: '#dc2626', range };
+    }
+    if (val <= VERY_HIGH) {
+      return { label: 'Elevated', glyph: '△', cls: 'status-warn', color: '#d97706', range };
+    }
+    return { label: 'Very High', glyph: '▲', cls: 'status-danger', color: '#dc2626', range };
   }
 
   // --- Render All ---
@@ -1226,7 +1392,7 @@
     );
 
     if (latestWithGlucose) {
-      const st = getGlucoseStatus(latestWithGlucose.glucoseMgDl);
+      const st = getGlucoseStatus(latestWithGlucose.glucoseMgDl, latestWithGlucose.context);
       el.kpiLatestVal.textContent = String(latestWithGlucose.glucoseMgDl);
       const timeStr = new Date(latestWithGlucose.timestamp).toLocaleTimeString(undefined, {
         hour: 'numeric',
@@ -1241,26 +1407,51 @@
     }
 
     const windowEntries = getFilteredChartEntries();
-    const glucoseEntries = windowEntries.filter((e) => typeof e.glucoseMgDl === 'number');
+    const glucoseEntries = windowEntries.filter(isVisibleGlucoseEntry);
+    const { mode: targetMode, range: activeRange } = getActiveChartTargetMode();
+    const isSingleRange = targetMode === 'fasting' || targetMode === 'daytime';
 
-    if (glucoseEntries.length > 0) {
+    if (el.kpiTirLabel) {
+      el.kpiTirLabel.textContent = isSingleRange
+        ? `In Range (${activeRange.label})`
+        : 'In Range';
+    }
+
+    if (targetMode === 'none') {
+      el.kpiAvgVal.textContent = '—';
+      el.kpiAvgMeta.textContent = 'Glucose hidden';
+      el.kpiTirVal.textContent = '—';
+      el.kpiTirMeta.textContent = 'Enable Daytime or Fasting';
+    } else if (glucoseEntries.length > 0) {
       const avg = Math.round(
         glucoseEntries.reduce((acc, e) => acc + e.glucoseMgDl, 0) / glucoseEntries.length,
       );
-      const inRangeCount = glucoseEntries.filter(
-        (e) => e.glucoseMgDl >= LOW_TARGET && e.glucoseMgDl <= HIGH_TARGET,
-      ).length;
+      const inRangeCount = glucoseEntries.filter((e) => {
+        const range = getTargetRangeForContext(e.context);
+        return e.glucoseMgDl >= range.low && e.glucoseMgDl <= range.high;
+      }).length;
       const tirPct = Math.round((inRangeCount / glucoseEntries.length) * 100);
 
       el.kpiAvgVal.textContent = String(avg);
-      el.kpiAvgMeta.textContent = `${glucoseEntries.length} readings`;
+      el.kpiAvgMeta.textContent =
+        targetMode === 'fasting' && state.chartContext === 'all'
+          ? `${glucoseEntries.length} fasting`
+          : targetMode === 'daytime' && state.chartContext === 'all'
+            ? `${glucoseEntries.length} daytime`
+            : `${glucoseEntries.length} readings`;
       el.kpiTirVal.textContent = String(tirPct);
-      el.kpiTirMeta.textContent = `${inRangeCount}/${glucoseEntries.length} in 70–180`;
+      el.kpiTirMeta.textContent = isSingleRange
+        ? `${inRangeCount}/${glucoseEntries.length} in ${activeRange.label}`
+        : `${inRangeCount}/${glucoseEntries.length} in target`;
     } else {
       el.kpiAvgVal.textContent = '—';
-      el.kpiAvgMeta.textContent = 'Target 70–180';
+      el.kpiAvgMeta.textContent = isSingleRange
+        ? `Target ${activeRange.label}`
+        : 'Context targets';
       el.kpiTirVal.textContent = '—';
-      el.kpiTirMeta.textContent = '0 in range';
+      el.kpiTirMeta.textContent = isSingleRange
+        ? `0 in ${activeRange.label}`
+        : '0 readings in range';
     }
 
     const factorCount = windowEntries.reduce((acc, e) => {
@@ -1295,11 +1486,17 @@
       return;
     }
 
-    const glucosePoints = entries.filter((e) => typeof e.glucoseMgDl === 'number');
+    const { range: chartTarget } = getActiveChartTargetMode();
+    const glucosePoints = entries.filter(isVisibleGlucoseEntry);
+    const fastingPoints = glucosePoints.filter(isFastingEntry);
+    const daytimePoints = glucosePoints.filter((e) => !isFastingEntry(e));
     const minVal = glucosePoints.reduce((m, e) => Math.min(m, e.glucoseMgDl), 55);
-    const maxVal = glucosePoints.reduce((m, e) => Math.max(m, e.glucoseMgDl), 210);
+    const maxVal = glucosePoints.reduce(
+      (m, e) => Math.max(m, e.glucoseMgDl),
+      chartTarget.isFasting ? 150 : 210,
+    );
     const yMin = Math.max(30, Math.floor((minVal - 10) / 10) * 10);
-    const yMax = Math.max(220, Math.ceil((maxVal + 15) / 20) * 20);
+    const yMax = Math.max(chartTarget.isFasting ? 160 : 220, Math.ceil((maxVal + 15) / 20) * 20);
 
     const xMin = entries[0].timestamp;
     const xMax = Math.max(xMin + 3600000, entries[entries.length - 1].timestamp);
@@ -1309,20 +1506,21 @@
 
     const parts = [];
 
-    // Target Range Shaded Band (70 - 180)
-    const yHigh = toY(HIGH_TARGET);
-    const yLow = toY(LOW_TARGET);
+    // Target Range Shaded Band (70–99 for Fasting filter, 70–180 otherwise)
+    const yHigh = toY(chartTarget.high);
+    const yLow = toY(chartTarget.low);
     parts.push(
       `<rect x="${pad.left}" y="${yHigh}" width="${plotW}" height="${Math.max(0, yLow - yHigh)}" fill="#10b981" fill-opacity="0.09" />`,
     );
 
     // Horizontal Gridlines
-    const yTicks = [40, 70, 100, 140, 180, 220, 260, 300].filter(
-      (t) => t >= yMin && t <= yMax,
-    );
+    const baseTicks = chartTarget.isFasting
+      ? [40, 70, 99, 140, 180, 220, 260, 300]
+      : [40, 70, 100, 140, 180, 220, 260, 300];
+    const yTicks = baseTicks.filter((t) => t >= yMin && t <= yMax);
     yTicks.forEach((tick) => {
       const y = toY(tick);
-      const isThresh = tick === LOW_TARGET || tick === HIGH_TARGET;
+      const isThresh = tick === chartTarget.low || tick === chartTarget.high;
       parts.push(
         `<line x1="${pad.left}" y1="${y}" x2="${pad.left + plotW}" y2="${y}" stroke="${isThresh ? '#94a3b8' : '#e2e8f0'}" stroke-width="1" ${isThresh ? 'stroke-dasharray="4 4"' : ''} />`,
       );
@@ -1374,8 +1572,8 @@
       const matchedLanes = activeLanes.filter((lane) => Boolean(f[lane.key]));
       if (matchedLanes.length === 0) return;
 
-      // Vertical correlation line from top of glucose plot to lowest active lane
-      const topY = typeof entry.glucoseMgDl === 'number' ? toY(entry.glucoseMgDl) : pad.top + plotH;
+      // Vertical correlation line from visible glucose point (or plot base) to lowest active lane
+      const topY = isVisibleGlucoseEntry(entry) ? toY(entry.glucoseMgDl) : pad.top + plotH;
       const bottomLaneIdx = activeLanes.indexOf(matchedLanes[matchedLanes.length - 1]);
       const bottomY = laneTop + bottomLaneIdx * laneHeight;
       parts.push(
@@ -1409,9 +1607,9 @@
       });
     });
 
-    // Blood Sugar Curve Line
-    if (glucosePoints.length >= 2) {
-      const pathD = glucosePoints
+    // Daytime Blood Sugar Curve Line (solid dark slate)
+    if (daytimePoints.length >= 2) {
+      const pathD = daytimePoints
         .map(
           (p, i) =>
             `${i === 0 ? 'M' : 'L'} ${toX(p.timestamp).toFixed(1)} ${toY(p.glucoseMgDl).toFixed(1)}`,
@@ -1422,14 +1620,32 @@
       );
     }
 
+    // Fasting Blood Sugar Curve Line (dashed sky-blue, independent of daytime spikes)
+    if (fastingPoints.length >= 2) {
+      const fastingPathD = fastingPoints
+        .map(
+          (p, i) =>
+            `${i === 0 ? 'M' : 'L'} ${toX(p.timestamp).toFixed(1)} ${toY(p.glucoseMgDl).toFixed(1)}`,
+        )
+        .join(' ');
+      parts.push(
+        `<path d="${fastingPathD}" fill="none" stroke="#0284c7" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round" />`,
+      );
+    }
+
     // Blood Sugar Point Markers
     glucosePoints.forEach((entry) => {
       const x = toX(entry.timestamp);
       const y = toY(entry.glucoseMgDl);
-      const st = getGlucoseStatus(entry.glucoseMgDl);
+      const st = getGlucoseStatus(entry.glucoseMgDl, entry.context);
       const isInspected = state.inspectedId === entry.id;
+      const isFasting = isFastingEntry(entry);
+      const fastingHalo = isFasting
+        ? `<circle cx="${x}" cy="${y}" r="${isInspected ? 9 : 6.6}" fill="none" stroke="#0284c7" stroke-width="1.5" />`
+        : '';
       parts.push(`
         <g class="chart-hit-target" data-entry-id="${entry.id}" style="cursor:pointer;">
+          ${fastingHalo}
           <circle cx="${x}" cy="${y}" r="${isInspected ? 6.5 : 4.2}" fill="${st.color}" stroke="#ffffff" stroke-width="1.75" />
           <circle cx="${x}" cy="${y}" r="16" fill="transparent" />
         </g>
@@ -1481,8 +1697,8 @@
     const glucoseHtml =
       typeof entry.glucoseMgDl === 'number'
         ? (() => {
-            const st = getGlucoseStatus(entry.glucoseMgDl);
-            return `<strong class="tabular">${entry.glucoseMgDl} mg/dL</strong> <span class="${st.cls}">${st.glyph} ${st.label}</span>`;
+            const st = getGlucoseStatus(entry.glucoseMgDl, entry.context);
+            return `<strong class="tabular">${entry.glucoseMgDl} mg/dL</strong> <span class="${st.cls}">${st.glyph} ${st.label}</span> <span class="log-range-hint tabular">(${st.range.label})</span>`;
           })()
         : `<strong>Factor Log</strong>`;
 
@@ -1551,10 +1767,11 @@
         const topValueHtml =
           typeof entry.glucoseMgDl === 'number'
             ? (() => {
-                const st = getGlucoseStatus(entry.glucoseMgDl);
+                const st = getGlucoseStatus(entry.glucoseMgDl, entry.context);
                 return `
                   <span class="log-glucose">${entry.glucoseMgDl} mg/dL</span>
                   <span class="${st.cls}">${st.glyph} ${st.label}</span>
+                  <span class="log-range-hint tabular">(${st.range.label})</span>
                 `;
               })()
             : `<span class="log-factor-only">Factor Only</span>`;
@@ -1773,7 +1990,9 @@
     const rows = sorted.map((entry) => {
       const f = entry.factors || {};
       const status =
-        typeof entry.glucoseMgDl === 'number' ? getGlucoseStatus(entry.glucoseMgDl).label : 'Factor Only';
+        typeof entry.glucoseMgDl === 'number'
+          ? getGlucoseStatus(entry.glucoseMgDl, entry.context).label
+          : 'Factor Only';
       const cells = [
         new Date(entry.timestamp).toISOString(),
         typeof entry.glucoseMgDl === 'number' ? entry.glucoseMgDl : '',
