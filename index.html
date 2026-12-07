@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=11" />
+    <link rel="stylesheet" href="./styles.css?v=12" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -105,7 +105,6 @@
               <div class="field-group quick-glucose-field">
                 <label for="glucose-input" class="field-label">
                   Blood Sugar (mg/dL)
-                  <span class="field-hint">Optional if logging factor only</span>
                 </label>
                 <div class="quick-input-action">
                   <div class="input-with-unit quick-input-wrap">
@@ -147,9 +146,21 @@
             <div class="field-group">
               <div class="field-label">
                 <span>Reading Context</span>
-                <button type="button" id="clear-context-btn" class="inline-link-btn" hidden>
-                  Clear
-                </button>
+                <div class="context-header-action">
+                  <button
+                    type="button"
+                    id="add-factor-btn"
+                    class="inline-plus-icon-btn"
+                    aria-label="Add factor"
+                    title="Add factor"
+                    aria-expanded="false"
+                  >
+                    <span class="plus-glyph" aria-hidden="true">+</span>
+                  </button>
+                  <button type="button" id="clear-context-btn" class="inline-link-btn" hidden>
+                    Clear
+                  </button>
+                </div>
               </div>
               <div id="context-pills" class="context-radio-grid" role="radiogroup" aria-label="Reading context">
                 <label class="context-radio-option">
@@ -184,11 +195,6 @@
                   <input type="radio" name="reading-context" value="Stress" />
                   <span>Stress</span>
                 </label>
-              </div>
-              <div class="context-add-row">
-                <button type="button" id="add-factor-btn" class="inline-plus-btn" aria-expanded="false">
-                  <span class="plus-glyph" aria-hidden="true">+</span> Add factor
-                </button>
               </div>
 
               <div id="add-factor-panel" class="factor-card" hidden>
@@ -485,6 +491,6 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./app.js?v=11" defer></script>
+    <script src="./app.js?v=12" defer></script>
   </body>
 </html>

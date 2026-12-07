@@ -803,7 +803,12 @@
       radio.checked = active;
       opt.classList.toggle('is-selected', active);
     });
-    el.clearContextBtn.hidden = !state.selectedContext;
+    const hasSelection = Boolean(state.selectedContext);
+    el.clearContextBtn.hidden = !hasSelection;
+    el.addFactorBtn.hidden = hasSelection;
+    if (hasSelection && !el.addFactorPanel.hidden) {
+      closeAddFactorPanel();
+    }
     syncContextFollowupUI();
   }
 

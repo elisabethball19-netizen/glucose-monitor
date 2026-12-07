@@ -558,38 +558,40 @@ select:focus-visible {
   color: var(--danger);
 }
 
-.context-add-row {
-  padding-left: 14px;
-  margin-top: 2px;
-}
-
-.inline-plus-btn {
+.context-header-action {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+}
+
+.inline-plus-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: none;
-  padding: 4px 2px;
-  font-family: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  padding: 2px;
   color: #0284c7;
   cursor: pointer;
 }
 
-.inline-plus-btn:hover {
-  text-decoration: underline;
+.inline-plus-icon-btn[hidden] {
+  display: none;
+}
+
+.inline-plus-icon-btn:hover {
+  color: #0369a1;
 }
 
 .plus-glyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 1.5px solid currentColor;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
   line-height: 1;
 }
 
