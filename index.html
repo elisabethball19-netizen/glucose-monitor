@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=5" />
+    <link rel="stylesheet" href="./styles.css?v=8" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -171,11 +171,6 @@
               </div>
               <div id="context-followup" class="factor-card" hidden>
                 <div class="factor-card-title" id="context-followup-title">Context Details</div>
-                <div id="context-level-wrap" class="intensity-group" role="group" aria-label="Stress level" hidden>
-                  <button type="button" class="context-level-btn" data-level="Mild">Mild</button>
-                  <button type="button" class="context-level-btn is-selected" data-level="Moderate">Moderate</button>
-                  <button type="button" class="context-level-btn" data-level="High">High</button>
-                </div>
                 <div class="context-timing-block">
                   <label for="context-timing-input" id="context-timing-label" class="field-hint">
                     Timing
@@ -196,41 +191,23 @@
                     <div id="context-timing-presets" class="preset-mins"></div>
                   </div>
                 </div>
-                <input
-                  id="context-note-input"
-                  type="text"
-                  maxlength="120"
-                  placeholder="Optional note"
-                  class="text-input"
-                  hidden
-                />
+                <div id="context-note-wrap" class="context-timing-block" hidden>
+                  <label for="context-note-input" id="context-note-label" class="field-hint">
+                    Optional note
+                  </label>
+                  <input
+                    id="context-note-input"
+                    type="text"
+                    maxlength="120"
+                    placeholder="Optional note"
+                    class="text-input"
+                  />
+                </div>
               </div>
             </div>
 
-            <!-- Influencing Factors -->
-            <div class="field-group">
-              <span class="field-label">Influencing Factors</span>
-              <div class="factor-toggles" role="group" aria-label="Select influencing factors">
-                <button type="button" class="factor-toggle" data-factor="food" aria-pressed="false">
-                  <span class="factor-swatch swatch-food" aria-hidden="true"></span>
-                  Food
-                </button>
-                <button type="button" class="factor-toggle" data-factor="exercise" aria-pressed="false">
-                  <span class="factor-swatch swatch-exercise" aria-hidden="true"></span>
-                  Exercise
-                </button>
-                <button type="button" class="factor-toggle" data-factor="otcMeds" aria-pressed="false">
-                  <span class="factor-swatch swatch-meds" aria-hidden="true"></span>
-                  OTC Meds
-                </button>
-                <button type="button" class="factor-toggle" data-factor="other" aria-pressed="false">
-                  <span class="factor-swatch swatch-other" aria-hidden="true"></span>
-                  Other
-                </button>
-              </div>
-
-              <!-- Factor Details Containers -->
-              <div id="factor-details" class="factor-details">
+            <!-- Context-Inferred Factor Details -->
+            <div id="factor-details" class="factor-details" hidden>
                 <div id="detail-food" class="factor-card" hidden>
                   <div class="factor-card-title">Food Details</div>
                   <div class="autocomplete-wrap">
@@ -286,7 +263,7 @@
                       id="exercise-note"
                       type="text"
                       maxlength="100"
-                      placeholder="Activity (e.g. Brisk walk, cycling)"
+                      placeholder="Activity completed (optional, e.g. Walk)"
                       class="text-input"
                     />
                   </div>
@@ -314,7 +291,6 @@
                   />
                 </div>
               </div>
-            </div>
 
             <div class="form-actions">
               <button type="submit" class="btn btn-primary btn-full js-save-entry-btn">
@@ -471,6 +447,6 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./app.js?v=5" defer></script>
+    <script src="./app.js?v=8" defer></script>
   </body>
 </html>

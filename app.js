@@ -9,10 +9,12 @@
   const URGENT_LOW = 54;
   const VERY_HIGH = 250;
 
+  const formatOffset = (v) => (v >= 60 && v % 60 === 0 ? `${v / 60}h` : `${v}m`);
+
   const CONTEXT_SCHEMAS = {
     'After Meals': {
-      title: 'After Meals — Meal & Timing',
-      timingLabel: 'How long ago did you eat?',
+      title: 'After Meals — Timing',
+      timingLabel: 'Time after eating when reading was taken',
       timingUnit: 'min',
       defaultTiming: 120,
       presets: [
@@ -23,52 +25,52 @@
       ],
       linkedFactor: 'food',
       foodPlaceholder: 'What did you eat? (type for past meals)',
-      formatTiming: (v) => (v === 0 ? 'just ate' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+      formatTiming: (v) => (v === 0 ? 'right after eating' : `${formatOffset(v)} after eating`),
     },
     'Before Meals': {
       title: 'Before Meals — Timing',
-      timingLabel: 'Eating in how many minutes?',
+      timingLabel: 'Time before eating when reading was taken',
       timingUnit: 'min',
       defaultTiming: 15,
       presets: [
-        { label: 'Now', val: 0 },
+        { label: '0m', val: 0 },
         { label: '15m', val: 15 },
         { label: '30m', val: 30 },
         { label: '45m', val: 45 },
       ],
-      formatTiming: (v) => (v === 0 ? 'eating now' : `in ${v}m`),
+      formatTiming: (v) => (v === 0 ? 'right before eating' : `${formatOffset(v)} before eating`),
     },
     'After Exercise': {
-      title: 'After Exercise — Recovery Timing',
-      timingLabel: 'Finished exercising how long ago?',
+      title: 'After Exercise — Timing',
+      timingLabel: 'Time after finishing exercise when reading was taken',
       timingUnit: 'min',
       defaultTiming: 15,
       presets: [
-        { label: 'Just now', val: 0 },
+        { label: '0m', val: 0 },
         { label: '15m', val: 15 },
         { label: '30m', val: 30 },
         { label: '1h', val: 60 },
       ],
       linkedFactor: 'exercise',
-      exercisePlaceholder: 'Activity completed (e.g. Brisk walk, cycling)',
-      formatTiming: (v) => (v === 0 ? 'just finished' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+      exercisePlaceholder: 'Activity completed (optional, e.g. Walk)',
+      formatTiming: (v) => (v === 0 ? 'right after exercise' : `${formatOffset(v)} after exercise`),
     },
     'Before Exercise': {
       title: 'Before Exercise — Timing',
-      timingLabel: 'Starting in how many minutes?',
+      timingLabel: 'Time before starting exercise when reading was taken',
       timingUnit: 'min',
       defaultTiming: 15,
       presets: [
-        { label: 'Now', val: 0 },
+        { label: '0m', val: 0 },
         { label: '15m', val: 15 },
         { label: '30m', val: 30 },
         { label: '60m', val: 60 },
       ],
-      formatTiming: (v) => (v === 0 ? 'starting now' : `in ${v}m`),
+      formatTiming: (v) => (v === 0 ? 'right before exercise' : `${formatOffset(v)} before exercise`),
     },
     'After OTC Medication': {
       title: 'After OTC Medication — Timing',
-      timingLabel: 'Taken how long ago?',
+      timingLabel: 'Time after taking medication when reading was taken',
       timingUnit: 'min',
       defaultTiming: 60,
       presets: [
@@ -78,11 +80,11 @@
         { label: '4h', val: 240 },
       ],
       linkedFactor: 'otcMeds',
-      formatTiming: (v) => (v === 0 ? 'just taken' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+      formatTiming: (v) => (v === 0 ? 'right after med' : `${formatOffset(v)} after med`),
     },
     'After Stress': {
-      title: 'After Stress — Intensity & Timing',
-      timingLabel: 'Stress started or peaked how long ago?',
+      title: 'After Stress — Timing',
+      timingLabel: 'Time after stress when reading was taken',
       timingUnit: 'min',
       defaultTiming: 30,
       presets: [
@@ -91,14 +93,13 @@
         { label: '1h', val: 60 },
         { label: '2h', val: 120 },
       ],
-      hasLevel: true,
       linkedFactor: 'other',
       otherPlaceholder: 'Stressor or trigger (e.g. work deadline, travel)',
-      formatTiming: (v) => (v === 0 ? 'ongoing' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+      formatTiming: (v) => (v === 0 ? 'during stress' : `${formatOffset(v)} after stress`),
     },
     Fasting: {
-      title: 'Fasting — Duration',
-      timingLabel: 'Fasting duration',
+      title: 'Fasting — Duration & Snack Note',
+      timingLabel: 'Hours fasted when reading was taken',
       timingUnit: 'hrs',
       defaultTiming: 12,
       presets: [
@@ -107,7 +108,10 @@
         { label: '16h', val: 16 },
         { label: '18h', val: 18 },
       ],
+      noteLabel: 'Snack the night before? (optional)',
+      notePlaceholder: 'e.g. None, or almonds & apple',
       formatTiming: (v) => `${v}h fasted`,
+      formatNote: (n) => `Night-before snack: ${n}`,
     },
   };
 
@@ -116,7 +120,6 @@
     mealHistory: [],
     exerciseHistory: [],
     selectedContext: '',
-    contextLevel: 'Moderate',
     autoOpenedFactor: null,
     activeFactors: {
       food: false,
@@ -166,14 +169,14 @@
     clearContextBtn: document.getElementById('clear-context-btn'),
     contextFollowup: document.getElementById('context-followup'),
     contextFollowupTitle: document.getElementById('context-followup-title'),
-    contextLevelWrap: document.getElementById('context-level-wrap'),
-    contextLevelBtns: document.querySelectorAll('.context-level-btn'),
     contextTimingLabel: document.getElementById('context-timing-label'),
     contextTimingInput: document.getElementById('context-timing-input'),
     contextTimingUnit: document.getElementById('context-timing-unit'),
     contextTimingPresets: document.getElementById('context-timing-presets'),
+    contextNoteWrap: document.getElementById('context-note-wrap'),
+    contextNoteLabel: document.getElementById('context-note-label'),
     contextNoteInput: document.getElementById('context-note-input'),
-    factorToggles: document.querySelectorAll('.factor-toggle'),
+    factorDetails: document.getElementById('factor-details'),
     detailFood: document.getElementById('detail-food'),
     detailExercise: document.getElementById('detail-exercise'),
     detailOtcMeds: document.getElementById('detail-otcMeds'),
@@ -464,29 +467,10 @@
       selectContext('', true);
     });
 
-    el.contextLevelBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.contextLevel = btn.dataset.level || 'Moderate';
-        syncContextLevelUI();
-      });
-    });
-
     el.contextTimingPresets.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-timing-val]');
       if (!btn) return;
       el.contextTimingInput.value = btn.dataset.timingVal || '';
-    });
-
-    el.factorToggles.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const key = btn.dataset.factor;
-        if (!key) return;
-        state.activeFactors[key] = !state.activeFactors[key];
-        if (state.autoOpenedFactor === key && !state.activeFactors[key]) {
-          state.autoOpenedFactor = null;
-        }
-        syncFactorUI();
-      });
     });
 
     el.exerciseTypeBtns.forEach((btn) => {
@@ -621,10 +605,7 @@
 
   function selectContext(nextCtx, autoLinkFactor) {
     if (autoLinkFactor && state.autoOpenedFactor) {
-      const prevKey = state.autoOpenedFactor;
-      if (isFactorEmpty(prevKey)) {
-        state.activeFactors[prevKey] = false;
-      }
+      state.activeFactors[state.autoOpenedFactor] = false;
       state.autoOpenedFactor = null;
     }
 
@@ -635,14 +616,9 @@
       el.contextTimingInput.value =
         schema.defaultTiming !== undefined ? String(schema.defaultTiming) : '';
       el.contextNoteInput.value = '';
-      if (schema.hasLevel) {
-        state.contextLevel = 'Moderate';
-      }
       if (autoLinkFactor && schema.linkedFactor) {
-        if (!state.activeFactors[schema.linkedFactor]) {
-          state.activeFactors[schema.linkedFactor] = true;
-          state.autoOpenedFactor = schema.linkedFactor;
-        }
+        state.activeFactors[schema.linkedFactor] = true;
+        state.autoOpenedFactor = schema.linkedFactor;
       }
     } else {
       el.contextTimingInput.value = '';
@@ -651,14 +627,6 @@
 
     syncContextPillsUI();
     syncFactorUI();
-  }
-
-  function isFactorEmpty(key) {
-    if (key === 'food') return !el.foodNote.value.trim();
-    if (key === 'exercise') return !el.exerciseNote.value.trim();
-    if (key === 'otcMeds') return !el.medsNote.value.trim();
-    if (key === 'other') return !el.otherNote.value.trim();
-    return true;
   }
 
   function syncContextPillsUI() {
@@ -677,7 +645,7 @@
     if (!schema) {
       el.contextFollowup.hidden = true;
       el.foodNote.placeholder = 'Meal or snack (e.g. Oats & berries)';
-      el.exerciseNote.placeholder = 'Activity (e.g. Brisk walk, cycling)';
+      el.exerciseNote.placeholder = 'Activity completed (optional, e.g. Walk)';
       el.otherNote.placeholder = 'Stress, sleep, illness, hydration, caffeine...';
       return;
     }
@@ -693,33 +661,27 @@
       )
       .join('');
 
-    el.contextLevelWrap.hidden = !schema.hasLevel;
-    if (schema.hasLevel) syncContextLevelUI();
-
     if (schema.notePlaceholder) {
-      el.contextNoteInput.hidden = false;
+      el.contextNoteWrap.hidden = false;
+      el.contextNoteLabel.textContent = schema.noteLabel || 'Optional note';
       el.contextNoteInput.placeholder = schema.notePlaceholder;
     } else {
-      el.contextNoteInput.hidden = true;
+      el.contextNoteWrap.hidden = true;
     }
 
     el.foodNote.placeholder = schema.foodPlaceholder || 'Meal or snack (e.g. Oats & berries)';
-    el.exerciseNote.placeholder = schema.exercisePlaceholder || 'Activity (e.g. Brisk walk, cycling)';
+    el.exerciseNote.placeholder = schema.exercisePlaceholder || 'Activity completed (optional, e.g. Walk)';
     el.otherNote.placeholder = schema.otherPlaceholder || 'Stress, sleep, illness, hydration, caffeine...';
   }
 
-  function syncContextLevelUI() {
-    el.contextLevelBtns.forEach((btn) => {
-      btn.classList.toggle('is-selected', btn.dataset.level === state.contextLevel);
-    });
-  }
-
   function syncFactorUI() {
-    el.factorToggles.forEach((btn) => {
-      const key = btn.dataset.factor;
-      const active = Boolean(state.activeFactors[key]);
-      btn.setAttribute('aria-pressed', String(active));
-    });
+    const hasAny = Boolean(
+      state.activeFactors.food ||
+        state.activeFactors.exercise ||
+        state.activeFactors.otcMeds ||
+        state.activeFactors.other,
+    );
+    el.factorDetails.hidden = !hasAny;
     el.detailFood.hidden = !state.activeFactors.food;
     el.detailExercise.hidden = !state.activeFactors.exercise;
     el.detailOtcMeds.hidden = !state.activeFactors.otcMeds;
@@ -875,17 +837,14 @@
         }
         timingValue = Math.round(parsedTiming);
       }
-      const note = !el.contextNoteInput.hidden ? el.contextNoteInput.value.trim() : '';
-      const level = schema.hasLevel ? state.contextLevel : '';
+      const note = !el.contextNoteWrap.hidden ? el.contextNoteInput.value.trim() : '';
       const parts = [];
-      if (level) parts.push(level);
       if (timingValue !== null) parts.push(schema.formatTiming(timingValue));
-      if (note) parts.push(note);
+      if (note) parts.push(schema.formatNote ? schema.formatNote(note) : note);
       if (parts.length > 0) {
         contextDetails = {
           timingValue,
           timingUnit: schema.timingUnit,
-          level: level || undefined,
           note: note || undefined,
           summary: parts.join(' · '),
         };
@@ -930,7 +889,6 @@
     el.glucoseInput.value = '';
     setTimestampToNow();
     state.selectedContext = '';
-    state.contextLevel = 'Moderate';
     state.autoOpenedFactor = null;
     el.contextTimingInput.value = '';
     el.contextNoteInput.value = '';
@@ -970,10 +928,9 @@
       : '';
     el.timestampInput.value = toLocalDateTimeInput(new Date(entry.timestamp));
     state.selectedContext = entry.context || '';
-    state.autoOpenedFactor = null;
+    state.autoOpenedFactor = CONTEXT_SCHEMAS[state.selectedContext]?.linkedFactor || null;
 
     const cd = entry.contextDetails || {};
-    state.contextLevel = cd.level || 'Moderate';
 
     const f = entry.factors || {};
     state.activeFactors = {
