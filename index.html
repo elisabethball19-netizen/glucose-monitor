@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=8" />
+    <link rel="stylesheet" href="./styles.css?v=11" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -91,18 +91,10 @@
       </section>
 
       <div class="workspace-grid">
-        <!-- 1. Quick Unified Logging Panel -->
+        <!-- 1. Quick Log Panel -->
         <section id="log-section" class="panel log-panel" aria-labelledby="log-heading">
-          <div class="panel-header">
-            <div>
-              <h1 id="log-heading" class="panel-title">Quick Unified Log</h1>
-              <p class="panel-subtitle">
-                Record blood sugar, influencing factors, or both together.
-              </p>
-            </div>
-            <button type="button" id="cancel-edit-btn" class="btn btn-ghost btn-sm" hidden>
-              Cancel Edit
-            </button>
+          <div class="panel-header panel-header-tight">
+            <h1 id="log-heading" class="panel-title">Quick Log</h1>
           </div>
 
           <form id="entry-form" class="entry-form" novalidate>
@@ -151,7 +143,7 @@
               />
             </div>
 
-            <!-- Single-tap Context Pills -->
+            <!-- Reading Context Radio Group (2 Columns, Logically Grouped) -->
             <div class="field-group">
               <div class="field-label">
                 <span>Reading Context</span>
@@ -159,19 +151,68 @@
                   Clear
                 </button>
               </div>
-              <div id="context-pills" class="pill-grid" role="group" aria-label="Reading context">
-                <button type="button" class="context-pill" data-context="Fasting">Fasting</button>
-                <button type="button" class="context-pill" data-context="Before Exercise">Before Exercise</button>
-                <button type="button" class="context-pill" data-context="After Exercise">After Exercise</button>
-                <button type="button" class="context-pill" data-context="Before Bed">Before Bed</button>
-                <button type="button" class="context-pill" data-context="After Meals">After Meals</button>
-                <button type="button" class="context-pill" data-context="Before Meals">Before Meals</button>
-                <button type="button" class="context-pill" data-context="After OTC Medication">After OTC Medication</button>
-                <button type="button" class="context-pill" data-context="After Stress">After Stress</button>
+              <div id="context-pills" class="context-radio-grid" role="radiogroup" aria-label="Reading context">
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="Before Meal" />
+                  <span>Before Meal</span>
+                </label>
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="After Meal" />
+                  <span>After Meal</span>
+                </label>
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="Before Exercise" />
+                  <span>Before Exercise</span>
+                </label>
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="After Exercise" />
+                  <span>After Exercise</span>
+                </label>
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="Fasting" />
+                  <span>Fasting</span>
+                </label>
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="Before Bed" />
+                  <span>Before Bed</span>
+                </label>
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="Medication" />
+                  <span>Medication</span>
+                </label>
+                <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="Stress" />
+                  <span>Stress</span>
+                </label>
               </div>
+              <div class="context-add-row">
+                <button type="button" id="add-factor-btn" class="inline-plus-btn" aria-expanded="false">
+                  <span class="plus-glyph" aria-hidden="true">+</span> Add factor
+                </button>
+              </div>
+
+              <div id="add-factor-panel" class="factor-card" hidden>
+                <div class="factor-card-title">Add Custom Factor</div>
+                <input
+                  id="new-factor-name"
+                  type="text"
+                  maxlength="40"
+                  placeholder="Factor name (e.g. Caffeine, Travel, Illness)"
+                  class="text-input"
+                />
+                <label class="context-note-opt">
+                  <input id="new-factor-has-note" type="checkbox" checked />
+                  <span>Allow optional note when selected</span>
+                </label>
+                <div class="inline-actions-row">
+                  <button type="button" id="confirm-add-factor-btn" class="btn btn-primary btn-sm">Add</button>
+                  <button type="button" id="cancel-add-factor-btn" class="btn btn-secondary btn-sm">Cancel</button>
+                </div>
+              </div>
+
               <div id="context-followup" class="factor-card" hidden>
-                <div class="factor-card-title" id="context-followup-title">Context Details</div>
-                <div class="context-timing-block">
+                <div class="factor-card-title" id="context-followup-title">Notes</div>
+                <div id="context-timing-block" class="context-timing-block">
                   <label for="context-timing-input" id="context-timing-label" class="field-hint">
                     Timing
                   </label>
@@ -203,20 +244,15 @@
                     class="text-input"
                   />
                 </div>
-              </div>
-            </div>
-
-            <!-- Context-Inferred Factor Details -->
-            <div id="factor-details" class="factor-details" hidden>
-                <div id="detail-food" class="factor-card" hidden>
-                  <div class="factor-card-title">Food Details</div>
+                <div id="detail-food" class="context-timing-block" hidden>
+                  <label for="food-note" class="field-hint">What did you eat? (optional)</label>
                   <div class="autocomplete-wrap">
                     <input
                       id="food-note"
                       type="text"
                       maxlength="100"
                       autocomplete="off"
-                      placeholder="Meal or snack (e.g. Oats &amp; berries)"
+                      placeholder="Meal or snack (type for past meals)"
                       class="text-input"
                       aria-autocomplete="list"
                       aria-controls="meal-autocomplete"
@@ -224,73 +260,75 @@
                     <div id="meal-autocomplete" class="autocomplete-dropdown" role="listbox" hidden></div>
                   </div>
                 </div>
-
-                <div id="detail-exercise" class="factor-card" hidden>
-                  <div class="factor-card-title">Exercise Details</div>
-                  <div id="recent-exercise-chips" class="recent-chips-row" hidden></div>
-                  <div class="exercise-controls">
-                    <div class="type-group" role="group" aria-label="Exercise type">
-                      <button type="button" class="exercise-type-btn is-selected" data-ex-type="Cardio">Cardio</button>
-                      <button type="button" class="exercise-type-btn" data-ex-type="Strength">Strength</button>
-                    </div>
-                    <div class="intensity-group" role="group" aria-label="Exercise intensity">
-                      <button type="button" class="intensity-btn" data-intensity="Low">Low</button>
-                      <button type="button" class="intensity-btn is-selected" data-intensity="Moderate">Moderate</button>
-                      <button type="button" class="intensity-btn" data-intensity="High">High</button>
-                    </div>
-                    <div class="duration-row">
-                      <div class="input-with-unit duration-input-wrap">
-                        <input
-                          id="exercise-duration"
-                          type="number"
-                          inputmode="numeric"
-                          min="1"
-                          max="600"
-                          value="30"
-                          class="text-input mono-input"
-                          aria-label="Duration in minutes"
-                        />
-                        <span class="input-suffix">min</span>
-                      </div>
-                      <div class="preset-mins">
-                        <button type="button" class="mini-btn" data-mins="15">15m</button>
-                        <button type="button" class="mini-btn" data-mins="30">30m</button>
-                        <button type="button" class="mini-btn" data-mins="45">45m</button>
-                        <button type="button" class="mini-btn" data-mins="60">60m</button>
-                      </div>
-                    </div>
-                    <input
-                      id="exercise-note"
-                      type="text"
-                      maxlength="100"
-                      placeholder="Activity completed (optional, e.g. Walk)"
-                      class="text-input"
-                    />
-                  </div>
-                </div>
-
-                <div id="detail-otcMeds" class="factor-card" hidden>
-                  <div class="factor-card-title">OTC Medication Details</div>
+                <div id="detail-otcMeds" class="context-timing-block" hidden>
+                  <label for="meds-note" class="field-hint">Medication &amp; dose (optional)</label>
                   <input
                     id="meds-note"
                     type="text"
                     maxlength="100"
-                    placeholder="Medication &amp; dose (e.g. Ibuprofen 200mg, cold syrup)"
+                    placeholder="e.g. Ibuprofen 200mg, cold syrup"
                     class="text-input"
                   />
                 </div>
-
-                <div id="detail-other" class="factor-card" hidden>
-                  <div class="factor-card-title">Other Factor Details</div>
+                <div id="detail-other" class="context-timing-block" hidden>
+                  <label for="other-note" class="field-hint">Stressful event or trigger (optional)</label>
                   <input
                     id="other-note"
                     type="text"
                     maxlength="120"
-                    placeholder="Stress, sleep, illness, hydration, caffeine..."
+                    placeholder="e.g. Work deadline, travel, poor sleep"
                     class="text-input"
                   />
                 </div>
               </div>
+            </div>
+
+            <!-- Exercise Details (shown for After Exercise) -->
+            <div id="factor-details" class="factor-details" hidden>
+              <div id="detail-exercise" class="factor-card" hidden>
+                <div class="factor-card-title">Exercise Details</div>
+                <div id="recent-exercise-chips" class="recent-chips-row" hidden></div>
+                <div class="exercise-controls">
+                  <div class="type-group" role="group" aria-label="Exercise type">
+                    <button type="button" class="exercise-type-btn is-selected" data-ex-type="Cardio">Cardio</button>
+                    <button type="button" class="exercise-type-btn" data-ex-type="Strength">Strength</button>
+                  </div>
+                  <div class="intensity-group" role="group" aria-label="Exercise intensity">
+                    <button type="button" class="intensity-btn" data-intensity="Low">Low</button>
+                    <button type="button" class="intensity-btn is-selected" data-intensity="Moderate">Moderate</button>
+                    <button type="button" class="intensity-btn" data-intensity="High">High</button>
+                  </div>
+                  <div class="duration-row">
+                    <div class="input-with-unit duration-input-wrap">
+                      <input
+                        id="exercise-duration"
+                        type="number"
+                        inputmode="numeric"
+                        min="1"
+                        max="600"
+                        value="30"
+                        class="text-input mono-input"
+                        aria-label="Duration in minutes"
+                      />
+                      <span class="input-suffix">min</span>
+                    </div>
+                    <div class="preset-mins">
+                      <button type="button" class="mini-btn" data-mins="15">15m</button>
+                      <button type="button" class="mini-btn" data-mins="30">30m</button>
+                      <button type="button" class="mini-btn" data-mins="45">45m</button>
+                      <button type="button" class="mini-btn" data-mins="60">60m</button>
+                    </div>
+                  </div>
+                  <input
+                    id="exercise-note"
+                    type="text"
+                    maxlength="100"
+                    placeholder="Activity completed (optional, e.g. Walk)"
+                    class="text-input"
+                  />
+                </div>
+              </div>
+            </div>
 
             <div class="form-actions">
               <button type="submit" class="btn btn-primary btn-full js-save-entry-btn">
@@ -320,14 +358,14 @@
 
               <select id="chart-context-filter" class="select-input" aria-label="Filter chart by context">
                 <option value="all">All Contexts</option>
-                <option value="Fasting">Fasting</option>
+                <option value="Before Meal">Before Meal</option>
+                <option value="After Meal">After Meal</option>
                 <option value="Before Exercise">Before Exercise</option>
                 <option value="After Exercise">After Exercise</option>
+                <option value="Fasting">Fasting</option>
                 <option value="Before Bed">Before Bed</option>
-                <option value="After Meals">After Meals</option>
-                <option value="Before Meals">Before Meals</option>
-                <option value="After OTC Medication">After OTC Medication</option>
-                <option value="After Stress">After Stress</option>
+                <option value="Medication">Medication</option>
+                <option value="Stress">Stress</option>
               </select>
             </div>
           </div>
@@ -447,6 +485,6 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./app.js?v=8" defer></script>
+    <script src="./app.js?v=11" defer></script>
   </body>
 </html>

@@ -266,6 +266,10 @@ body {
   flex-wrap: wrap;
 }
 
+.panel-header-tight {
+  margin-bottom: 12px;
+}
+
 .panel-title {
   margin: 0;
   font-size: 1.0625rem;
@@ -489,39 +493,127 @@ select:focus-visible {
   pointer-events: none;
 }
 
-/* Single-tap Context Pills */
-.pill-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 100%;
+/* Reading Context Radio Grid (2 Justified Columns) */
+.context-radio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+  width: 100%;
+  padding: 2px 0 2px 14px;
 }
 
-.context-pill {
-  min-height: 38px;
-  max-width: 100%;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
+.context-radio-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.78125rem;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  transition: color 150ms ease;
 }
 
-.context-pill:hover {
-  background: var(--surface-subtle);
+.context-radio-option:hover {
   color: var(--text);
 }
 
-.context-pill.is-selected {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #ffffff;
+.context-radio-option input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.context-radio-option span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-radio-option.is-selected {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.custom-factor-remove {
+  margin-left: auto;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  color: var(--text-subtle);
+  font-size: 0.875rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.custom-factor-remove:hover {
+  color: var(--danger);
+}
+
+.context-add-row {
+  padding-left: 14px;
+  margin-top: 2px;
+}
+
+.inline-plus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 4px 2px;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #0284c7;
+  cursor: pointer;
+}
+
+.inline-plus-btn:hover {
+  text-decoration: underline;
+}
+
+.plus-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.context-note-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.context-note-opt input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.inline-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Overlay Toggles */
