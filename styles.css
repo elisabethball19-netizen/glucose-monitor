@@ -35,6 +35,8 @@ html {
   font-family: var(--font-sans);
   color: var(--text);
   background: var(--bg);
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 body {
@@ -42,6 +44,8 @@ body {
   padding-bottom: 76px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 @media (min-width: 768px) {
@@ -84,11 +88,18 @@ body {
 .header-inner {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 10px 16px;
+  padding: 10px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .header-inner {
+    padding: 10px 24px;
+    gap: 24px;
+  }
 }
 
 .brand-title {
@@ -136,12 +147,13 @@ body {
 
 /* Main Layout */
 .app-main {
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 @media (min-width: 768px) {
@@ -216,9 +228,10 @@ body {
 /* Workspace Two-Column Grid */
 .workspace-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
   align-items: start;
+  width: 100%;
 }
 
 @media (min-width: 1024px) {
@@ -233,7 +246,9 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 18px;
+  padding: 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (min-width: 768px) {
@@ -382,7 +397,7 @@ select:focus-visible {
 
 .quick-save-btn {
   min-height: 48px;
-  padding: 0 22px;
+  padding: 0 18px;
   font-size: 0.9375rem;
 }
 
@@ -436,6 +451,8 @@ select:focus-visible {
 .text-input,
 .select-input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
@@ -448,6 +465,7 @@ select:focus-visible {
 
 .select-input {
   width: auto;
+  max-width: 100%;
   font-size: 0.8125rem;
   font-weight: 500;
 }
@@ -475,18 +493,20 @@ select:focus-visible {
 .pill-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .context-pill {
-  min-height: 40px;
-  padding: 6px 12px;
+  min-height: 38px;
+  max-width: 100%;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -509,6 +529,7 @@ select:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  width: 100%;
 }
 
 @media (min-width: 480px) {
@@ -522,9 +543,10 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 6px 10px;
+  gap: 6px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -605,7 +627,8 @@ select:focus-visible {
   border-radius: var(--radius-sm);
 }
 
-.intensity-btn {
+.intensity-btn,
+.context-level-btn {
   min-height: 36px;
   border: none;
   border-radius: 6px;
@@ -617,9 +640,16 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.intensity-btn.is-selected {
+.intensity-btn.is-selected,
+.context-level-btn.is-selected {
   background: var(--surface);
   color: var(--text);
+}
+
+.context-timing-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .duration-row {
@@ -635,6 +665,7 @@ select:focus-visible {
 
 .preset-mins {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   flex: 1;
 }
@@ -727,12 +758,14 @@ select:focus-visible {
 
 .chart-container {
   width: 100%;
-  overflow-x: auto;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .correlation-svg {
   width: 100%;
-  min-width: 520px;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
   display: block;
   touch-action: pan-y;

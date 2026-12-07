@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=4" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -168,6 +168,42 @@
                 <button type="button" class="context-pill" data-context="Before Meals">Before Meals</button>
                 <button type="button" class="context-pill" data-context="After OTC Medication">After OTC Medication</button>
                 <button type="button" class="context-pill" data-context="After Stress">After Stress</button>
+              </div>
+              <div id="context-followup" class="factor-card" hidden>
+                <div class="factor-card-title" id="context-followup-title">Context Details</div>
+                <div id="context-level-wrap" class="intensity-group" role="group" aria-label="Stress level" hidden>
+                  <button type="button" class="context-level-btn" data-level="Mild">Mild</button>
+                  <button type="button" class="context-level-btn is-selected" data-level="Moderate">Moderate</button>
+                  <button type="button" class="context-level-btn" data-level="High">High</button>
+                </div>
+                <div class="context-timing-block">
+                  <label for="context-timing-input" id="context-timing-label" class="field-hint">
+                    Timing
+                  </label>
+                  <div class="duration-row">
+                    <div class="input-with-unit duration-input-wrap">
+                      <input
+                        id="context-timing-input"
+                        type="number"
+                        inputmode="numeric"
+                        min="0"
+                        max="720"
+                        placeholder="—"
+                        class="text-input mono-input"
+                      />
+                      <span id="context-timing-unit" class="input-suffix">min</span>
+                    </div>
+                    <div id="context-timing-presets" class="preset-mins"></div>
+                  </div>
+                </div>
+                <input
+                  id="context-note-input"
+                  type="text"
+                  maxlength="120"
+                  placeholder="Optional note"
+                  class="text-input"
+                  hidden
+                />
               </div>
             </div>
 
@@ -438,6 +474,6 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./app.js" defer></script>
+    <script src="./app.js?v=4" defer></script>
   </body>
 </html>

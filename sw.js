@@ -1,4 +1,4 @@
-const CACHE_NAME = 'glycotrace-pwa-v1';
+const CACHE_NAME = 'glycotrace-pwa-v4';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -36,33 +36,42 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Only handle same-origin requests with cache-first strategy
-  if (url.origin === self.location.origin) {
+  // Network-first for HTML navigations so updates appear immediately online, with offline cache fallback
+  if (request.mode === 'navigate') {
     event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        return fetch(request)
-          .then((networkResponse) => {
-            if (
-              networkResponse &&
-              networkResponse.status === 200 &&
-              networkResponse.type === 'basic'
-            ) {
-              const clone = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-            }
-            return networkResponse;
-          })
-          .catch(() => {
-            if (request.mode === 'navigate') {
-              return caches.match('./index.html');
-            }
-            return new Response('', { status: 503, statusText: 'Offline' });
-          });
-      }),
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match('./index.html')),
     );
+    return;
   }
+
+  // Cache-first with background refresh for offline-ready static assets
+  event.respondWith(
+    caches.match(request, { ignoreSearch: true }).then((cachedResponse) => {
+      const fetchPromise = fetch(request)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic'
+          ) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => cachedResponse || new Response('', { status: 503, statusText: 'Offline' }));
+
+      return cachedResponse || fetchPromise;
+    }),
+  );
 });

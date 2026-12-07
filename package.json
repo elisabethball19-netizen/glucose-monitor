@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "dev": "node -e \"const http=require('http'),fs=require('fs'),path=require('path'),root=process.cwd(),mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/manifest+json; charset=utf-8','.svg':'image/svg+xml'};http.createServer((req,res)=>{const u=(req.url||'/').split('?')[0];let f=path.join(root,u==='/'?'index.html':u);if(!f.startsWith(root)||!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(root,'index.html');res.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(res);}).listen(3000,'0.0.0.0',()=>console.log('Serving on http://0.0.0.0:3000'))\"",
+    "dev": "node -e \"const http=require('http'),fs=require('fs'),path=require('path'),root=process.cwd(),mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/manifest+json; charset=utf-8','.svg':'image/svg+xml'};http.createServer((req,res)=>{const u=(req.url||'/').split('?')[0];let f=path.join(root,u==='/'?'index.html':u);if(!f.startsWith(root)||!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(root,'index.html');res.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream','Cache-Control':'no-cache'});fs.createReadStream(f).pipe(res);}).listen(3000,'0.0.0.0',()=>console.log('Serving on http://0.0.0.0:3000'))\"",
     "start": "npm run dev",
     "build": "node --check app.js && node --check sw.js",
     "lint": "node --check app.js && node --check sw.js"

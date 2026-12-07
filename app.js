@@ -7,9 +7,132 @@
   const URGENT_LOW = 54;
   const VERY_HIGH = 250;
 
+  const CONTEXT_SCHEMAS = {
+    'After Meals': {
+      title: 'After Meals — Meal & Timing',
+      timingLabel: 'How long ago did you eat?',
+      timingUnit: 'min',
+      defaultTiming: 120,
+      presets: [
+        { label: '30m', val: 30 },
+        { label: '1h', val: 60 },
+        { label: '2h', val: 120 },
+        { label: '3h', val: 180 },
+      ],
+      linkedFactor: 'food',
+      foodPlaceholder: 'What did you eat? (e.g. Oats & berries)',
+      formatTiming: (v) => (v === 0 ? 'just ate' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+    },
+    'Before Meals': {
+      title: 'Before Meals — Upcoming Meal',
+      timingLabel: 'Eating in how many minutes?',
+      timingUnit: 'min',
+      defaultTiming: 15,
+      presets: [
+        { label: 'Now', val: 0 },
+        { label: '15m', val: 15 },
+        { label: '30m', val: 30 },
+        { label: '45m', val: 45 },
+      ],
+      linkedFactor: 'food',
+      foodPlaceholder: 'Planned meal (optional)',
+      formatTiming: (v) => (v === 0 ? 'eating now' : `in ${v}m`),
+    },
+    'After Exercise': {
+      title: 'After Exercise — Recovery Timing',
+      timingLabel: 'Finished exercising how long ago?',
+      timingUnit: 'min',
+      defaultTiming: 15,
+      presets: [
+        { label: 'Just now', val: 0 },
+        { label: '15m', val: 15 },
+        { label: '30m', val: 30 },
+        { label: '1h', val: 60 },
+      ],
+      linkedFactor: 'exercise',
+      exercisePlaceholder: 'Activity completed (e.g. Brisk walk, cycling)',
+      formatTiming: (v) => (v === 0 ? 'just finished' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+    },
+    'Before Exercise': {
+      title: 'Before Exercise — Planned Session',
+      timingLabel: 'Starting in how many minutes?',
+      timingUnit: 'min',
+      defaultTiming: 15,
+      presets: [
+        { label: 'Now', val: 0 },
+        { label: '15m', val: 15 },
+        { label: '30m', val: 30 },
+        { label: '60m', val: 60 },
+      ],
+      linkedFactor: 'exercise',
+      exercisePlaceholder: 'Planned activity (e.g. Run, weights)',
+      formatTiming: (v) => (v === 0 ? 'starting now' : `in ${v}m`),
+    },
+    'After OTC Medication': {
+      title: 'After OTC Medication — Timing',
+      timingLabel: 'Taken how long ago?',
+      timingUnit: 'min',
+      defaultTiming: 60,
+      presets: [
+        { label: '30m', val: 30 },
+        { label: '1h', val: 60 },
+        { label: '2h', val: 120 },
+        { label: '4h', val: 240 },
+      ],
+      linkedFactor: 'otcMeds',
+      formatTiming: (v) => (v === 0 ? 'just taken' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+    },
+    'After Stress': {
+      title: 'After Stress — Intensity & Timing',
+      timingLabel: 'Stress started or peaked how long ago?',
+      timingUnit: 'min',
+      defaultTiming: 30,
+      presets: [
+        { label: '15m', val: 15 },
+        { label: '30m', val: 30 },
+        { label: '1h', val: 60 },
+        { label: '2h', val: 120 },
+      ],
+      hasLevel: true,
+      linkedFactor: 'other',
+      otherPlaceholder: 'Stressor or trigger (e.g. work deadline, travel)',
+      formatTiming: (v) => (v === 0 ? 'ongoing' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
+    },
+    Fasting: {
+      title: 'Fasting — Duration',
+      timingLabel: 'Hours fasted',
+      timingUnit: 'hrs',
+      defaultTiming: 10,
+      presets: [
+        { label: '8h', val: 8 },
+        { label: '10h', val: 10 },
+        { label: '12h', val: 12 },
+        { label: '14h', val: 14 },
+      ],
+      notePlaceholder: 'Overnight / morning fasting note (optional)',
+      formatTiming: (v) => `${v}h fasted`,
+    },
+    'Before Bed': {
+      title: 'Before Bed — Evening Timing',
+      timingLabel: 'Hours since last meal or snack',
+      timingUnit: 'hrs',
+      defaultTiming: 3,
+      presets: [
+        { label: '1h', val: 1 },
+        { label: '2h', val: 2 },
+        { label: '3h', val: 3 },
+        { label: '4h+', val: 4 },
+      ],
+      notePlaceholder: 'Evening snack or bedtime note (optional)',
+      formatTiming: (v) => `${v}h post-meal`,
+    },
+  };
+
   const state = {
     entries: loadEntries(),
     selectedContext: '',
+    contextLevel: 'Moderate',
+    autoOpenedFactor: null,
     activeFactors: {
       food: false,
       exercise: false,
@@ -55,6 +178,15 @@
     setNowBtn: document.getElementById('set-now-btn'),
     contextPills: document.getElementById('context-pills'),
     clearContextBtn: document.getElementById('clear-context-btn'),
+    contextFollowup: document.getElementById('context-followup'),
+    contextFollowupTitle: document.getElementById('context-followup-title'),
+    contextLevelWrap: document.getElementById('context-level-wrap'),
+    contextLevelBtns: document.querySelectorAll('.context-level-btn'),
+    contextTimingLabel: document.getElementById('context-timing-label'),
+    contextTimingInput: document.getElementById('context-timing-input'),
+    contextTimingUnit: document.getElementById('context-timing-unit'),
+    contextTimingPresets: document.getElementById('context-timing-presets'),
+    contextNoteInput: document.getElementById('context-note-input'),
     factorToggles: document.querySelectorAll('.factor-toggle'),
     detailFood: document.getElementById('detail-food'),
     detailExercise: document.getElementById('detail-exercise'),
@@ -99,10 +231,20 @@
   // --- Service Worker & PWA Install ---
   function initServiceWorker() {
     if ('serviceWorker' in navigator) {
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {
-          // Non-fatal if preview iframe blocks SW scope
-        });
+        navigator.serviceWorker
+          .register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => reg.update().catch(() => {}))
+          .catch(() => {
+            // Non-fatal if preview iframe blocks SW scope
+          });
       });
     }
   }
@@ -205,13 +347,25 @@
       const btn = e.target.closest('.context-pill');
       if (!btn) return;
       const ctx = btn.dataset.context || '';
-      state.selectedContext = state.selectedContext === ctx ? '' : ctx;
-      syncContextPillsUI();
+      const next = state.selectedContext === ctx ? '' : ctx;
+      selectContext(next, true);
     });
 
     el.clearContextBtn.addEventListener('click', () => {
-      state.selectedContext = '';
-      syncContextPillsUI();
+      selectContext('', true);
+    });
+
+    el.contextLevelBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.contextLevel = btn.dataset.level || 'Moderate';
+        syncContextLevelUI();
+      });
+    });
+
+    el.contextTimingPresets.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-timing-val]');
+      if (!btn) return;
+      el.contextTimingInput.value = btn.dataset.timingVal || '';
     });
 
     el.factorToggles.forEach((btn) => {
@@ -219,6 +373,9 @@
         const key = btn.dataset.factor;
         if (!key) return;
         state.activeFactors[key] = !state.activeFactors[key];
+        if (state.autoOpenedFactor === key && !state.activeFactors[key]) {
+          state.autoOpenedFactor = null;
+        }
         syncFactorUI();
       });
     });
@@ -308,6 +465,48 @@
     );
   }
 
+  function selectContext(nextCtx, autoLinkFactor) {
+    if (autoLinkFactor && state.autoOpenedFactor) {
+      const prevKey = state.autoOpenedFactor;
+      if (isFactorEmpty(prevKey)) {
+        state.activeFactors[prevKey] = false;
+      }
+      state.autoOpenedFactor = null;
+    }
+
+    state.selectedContext = nextCtx;
+    const schema = CONTEXT_SCHEMAS[nextCtx];
+
+    if (schema) {
+      el.contextTimingInput.value =
+        schema.defaultTiming !== undefined ? String(schema.defaultTiming) : '';
+      el.contextNoteInput.value = '';
+      if (schema.hasLevel) {
+        state.contextLevel = 'Moderate';
+      }
+      if (autoLinkFactor && schema.linkedFactor) {
+        if (!state.activeFactors[schema.linkedFactor]) {
+          state.activeFactors[schema.linkedFactor] = true;
+          state.autoOpenedFactor = schema.linkedFactor;
+        }
+      }
+    } else {
+      el.contextTimingInput.value = '';
+      el.contextNoteInput.value = '';
+    }
+
+    syncContextPillsUI();
+    syncFactorUI();
+  }
+
+  function isFactorEmpty(key) {
+    if (key === 'food') return !el.foodNote.value.trim() && !el.foodCarbs.value.trim();
+    if (key === 'exercise') return !el.exerciseNote.value.trim();
+    if (key === 'otcMeds') return !el.medsNote.value.trim();
+    if (key === 'other') return !el.otherNote.value.trim();
+    return true;
+  }
+
   function syncContextPillsUI() {
     const pills = el.contextPills.querySelectorAll('.context-pill');
     pills.forEach((pill) => {
@@ -316,6 +515,49 @@
       pill.setAttribute('aria-pressed', String(active));
     });
     el.clearContextBtn.hidden = !state.selectedContext;
+    syncContextFollowupUI();
+  }
+
+  function syncContextFollowupUI() {
+    const schema = CONTEXT_SCHEMAS[state.selectedContext];
+    if (!schema) {
+      el.contextFollowup.hidden = true;
+      el.foodNote.placeholder = 'Meal or snack (e.g. Oats & berries)';
+      el.exerciseNote.placeholder = 'Activity (e.g. Brisk walk, cycling)';
+      el.otherNote.placeholder = 'Stress, sleep, illness, hydration, caffeine...';
+      return;
+    }
+
+    el.contextFollowup.hidden = false;
+    el.contextFollowupTitle.textContent = schema.title;
+    el.contextTimingLabel.textContent = schema.timingLabel;
+    el.contextTimingUnit.textContent = schema.timingUnit;
+    el.contextTimingPresets.innerHTML = schema.presets
+      .map(
+        (p) =>
+          `<button type="button" class="mini-btn" data-timing-val="${p.val}">${p.label}</button>`,
+      )
+      .join('');
+
+    el.contextLevelWrap.hidden = !schema.hasLevel;
+    if (schema.hasLevel) syncContextLevelUI();
+
+    if (schema.notePlaceholder) {
+      el.contextNoteInput.hidden = false;
+      el.contextNoteInput.placeholder = schema.notePlaceholder;
+    } else {
+      el.contextNoteInput.hidden = true;
+    }
+
+    el.foodNote.placeholder = schema.foodPlaceholder || 'Meal or snack (e.g. Oats & berries)';
+    el.exerciseNote.placeholder = schema.exercisePlaceholder || 'Activity (e.g. Brisk walk, cycling)';
+    el.otherNote.placeholder = schema.otherPlaceholder || 'Stress, sleep, illness, hydration, caffeine...';
+  }
+
+  function syncContextLevelUI() {
+    el.contextLevelBtns.forEach((btn) => {
+      btn.classList.toggle('is-selected', btn.dataset.level === state.contextLevel);
+    });
   }
 
   function syncFactorUI() {
@@ -415,6 +657,36 @@
       return;
     }
 
+    let contextDetails = null;
+    const schema = CONTEXT_SCHEMAS[state.selectedContext];
+    if (schema) {
+      const rawTiming = el.contextTimingInput.value.trim();
+      let timingValue = null;
+      if (rawTiming !== '') {
+        const parsedTiming = Number(rawTiming);
+        if (!Number.isFinite(parsedTiming) || parsedTiming < 0 || parsedTiming > 720) {
+          showFormError(`Enter a valid ${schema.timingUnit} value for ${state.selectedContext}.`);
+          return;
+        }
+        timingValue = Math.round(parsedTiming);
+      }
+      const note = !el.contextNoteInput.hidden ? el.contextNoteInput.value.trim() : '';
+      const level = schema.hasLevel ? state.contextLevel : '';
+      const parts = [];
+      if (level) parts.push(level);
+      if (timingValue !== null) parts.push(schema.formatTiming(timingValue));
+      if (note) parts.push(note);
+      if (parts.length > 0) {
+        contextDetails = {
+          timingValue,
+          timingUnit: schema.timingUnit,
+          level: level || undefined,
+          note: note || undefined,
+          summary: parts.join(' · '),
+        };
+      }
+    }
+
     const editingId = el.editingId.value.trim();
     if (editingId) {
       state.entries = state.entries.map((item) =>
@@ -424,6 +696,7 @@
               timestamp: ts,
               glucoseMgDl,
               context: state.selectedContext,
+              contextDetails,
               factors,
             }
           : item,
@@ -435,6 +708,7 @@
         timestamp: ts,
         glucoseMgDl,
         context: state.selectedContext,
+        contextDetails,
         factors,
       };
       state.entries.unshift(newEntry);
@@ -451,6 +725,10 @@
     el.glucoseInput.value = '';
     setTimestampToNow();
     state.selectedContext = '';
+    state.contextLevel = 'Moderate';
+    state.autoOpenedFactor = null;
+    el.contextTimingInput.value = '';
+    el.contextNoteInput.value = '';
     state.activeFactors = {
       food: false,
       exercise: false,
@@ -485,6 +763,10 @@
       : '';
     el.timestampInput.value = toLocalDateTimeInput(new Date(entry.timestamp));
     state.selectedContext = entry.context || '';
+    state.autoOpenedFactor = null;
+
+    const cd = entry.contextDetails || {};
+    state.contextLevel = cd.level || 'Moderate';
 
     const f = entry.factors || {};
     state.activeFactors = {
@@ -513,6 +795,11 @@
     });
     showFormError('');
     syncContextPillsUI();
+
+    el.contextTimingInput.value =
+      cd.timingValue !== null && cd.timingValue !== undefined ? String(cd.timingValue) : '';
+    el.contextNoteInput.value = cd.note || '';
+
     syncFactorUI();
     syncExerciseIntensityUI();
 
@@ -834,8 +1121,9 @@
           })()
         : `<strong>Factor Log</strong>`;
 
-    const contextHtml = entry.context
-      ? `<span class="meta-sep">·</span><span>${escapeHtml(entry.context)}</span>`
+    const contextLabel = formatContextDisplay(entry);
+    const contextHtml = contextLabel
+      ? `<span class="meta-sep">·</span><span>${escapeHtml(contextLabel)}</span>`
       : '';
 
     const factorSummaries = formatFactorParts(entry.factors).join(' · ');
@@ -853,6 +1141,12 @@
     `;
   }
 
+  function formatContextDisplay(entry) {
+    if (!entry.context) return '';
+    const summary = entry.contextDetails?.summary;
+    return summary ? `${entry.context} (${summary})` : entry.context;
+  }
+
   // --- Recent Log List ---
   function renderRecentList() {
     const q = state.searchQuery;
@@ -860,7 +1154,7 @@
     const filtered = sorted.filter((entry) => {
       if (!q) return true;
       const gStr = entry.glucoseMgDl !== null && entry.glucoseMgDl !== undefined ? String(entry.glucoseMgDl) : '';
-      const ctx = (entry.context || '').toLowerCase();
+      const ctx = formatContextDisplay(entry).toLowerCase();
       const factorsStr = formatFactorParts(entry.factors).join(' ').toLowerCase();
       const dateStr = new Date(entry.timestamp).toLocaleString().toLowerCase();
       return gStr.includes(q) || ctx.includes(q) || factorsStr.includes(q) || dateStr.includes(q);
@@ -899,8 +1193,9 @@
               })()
             : `<span class="log-factor-only">Factor Only</span>`;
 
-        const contextPart = entry.context
-          ? `<span class="meta-sep">·</span><span class="log-meta-text">${escapeHtml(entry.context)}</span>`
+        const contextLabel = formatContextDisplay(entry);
+        const contextPart = contextLabel
+          ? `<span class="meta-sep">·</span><span class="log-meta-text">${escapeHtml(contextLabel)}</span>`
           : '';
 
         const factorParts = formatFactorParts(entry.factors);
@@ -1096,6 +1391,7 @@
       'Glucose (mg/dL)',
       'Status',
       'Context',
+      'Context Details',
       'Food Note',
       'Carbs (g)',
       'Exercise Intensity',
@@ -1115,6 +1411,7 @@
         typeof entry.glucoseMgDl === 'number' ? entry.glucoseMgDl : '',
         status,
         entry.context || '',
+        entry.contextDetails?.summary || '',
         f.food?.note || '',
         f.food?.carbsGrams ?? '',
         f.exercise?.intensity || '',
