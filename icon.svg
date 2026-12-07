@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#0F766E" />
+    </linearGradient>
+    <linearGradient id="dropGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#14B8A6" />
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed background for maskable safe-zone compliance -->
+  <rect width="512" height="512" rx="108" fill="url(#bgGrad)" />
+  <!-- Subtle concentric target ring inside safe zone (central 70%) -->
+  <circle cx="256" cy="256" r="158" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6" />
+  <!-- Blood glucose droplet silhouette inside 15%+ safe margin -->
+  <path
+    d="M256 108 C256 108 156 226 156 300 C156 355.2 200.8 400 256 400 C311.2 400 356 355.2 356 300 C356 226 256 108 256 108 Z"
+    fill="url(#dropGrad)"
+  />
+  <!-- Calibrated trend pulse line across droplet -->
+  <path
+    d="M178 302 L214 302 L234 260 L262 336 L286 284 L334 284"
+    fill="none"
+    stroke="#0F172A"
+    stroke-width="18"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="334" cy="284" r="12" fill="#FFFFFF" />
+</svg>

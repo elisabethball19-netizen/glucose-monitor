@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>GlycoTrace — Blood Sugar &amp; Factor Tracker</title>
+    <meta
+      name="description"
+      content="Offline-first blood sugar logbook and multi-factor correlation tracker."
+    />
+    <meta property="og:title" content="GlycoTrace — Blood Sugar &amp; Factor Tracker" />
+    <meta
+      property="og:description"
+      content="Track blood sugar readings alongside food, exercise, OTC medication, and other daily factors completely offline."
+    />
+    <meta name="theme-color" content="#0F172A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="GlycoTrace" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="offline-banner" class="offline-banner" hidden>
+      Offline mode active — entries are saved locally on this device.
+    </div>
+
+    <header class="app-header">
+      <div class="header-inner">
+        <a href="#top" class="brand-title">GlycoTrace</a>
+
+        <nav class="desktop-nav" aria-label="Primary sections">
+          <a href="#log-section" class="nav-link">Log Entry</a>
+          <a href="#chart-section" class="nav-link">Correlation</a>
+          <a href="#recent-section" class="nav-link">Recent Logs</a>
+          <a href="#data-section" class="nav-link">Data &amp; Backup</a>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" id="install-app-btn" class="btn btn-secondary" hidden>
+            Install App
+          </button>
+          <a href="#log-section" id="quick-jump-log" class="btn btn-primary">
+            + Log
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="app-main">
+      <!-- Summary KPI Strip -->
+      <section class="summary-strip" aria-label="Glycemic summary">
+        <div class="summary-card">
+          <span class="summary-label">Latest Reading</span>
+          <div class="summary-value-row">
+            <span id="kpi-latest-value" class="summary-value tabular">—</span>
+            <span class="summary-unit">mg/dL</span>
+          </div>
+          <span id="kpi-latest-meta" class="summary-sub">No readings yet</span>
+        </div>
+
+        <div class="summary-card">
+          <span class="summary-label">Window Average</span>
+          <div class="summary-value-row">
+            <span id="kpi-avg-value" class="summary-value tabular">—</span>
+            <span class="summary-unit">mg/dL</span>
+          </div>
+          <span id="kpi-avg-meta" class="summary-sub">Target 70–180 mg/dL</span>
+        </div>
+
+        <div class="summary-card">
+          <span class="summary-label">In Range (70–180)</span>
+          <div class="summary-value-row">
+            <span id="kpi-tir-value" class="summary-value tabular">—</span>
+            <span class="summary-unit">%</span>
+          </div>
+          <span id="kpi-tir-meta" class="summary-sub">0 readings in range</span>
+        </div>
+
+        <div class="summary-card">
+          <span class="summary-label">Logged Factors</span>
+          <div class="summary-value-row">
+            <span id="kpi-factors-value" class="summary-value tabular">0</span>
+            <span class="summary-unit">events</span>
+          </div>
+          <span id="kpi-factors-meta" class="summary-sub">Food, exercise, meds, other</span>
+        </div>
+      </section>
+
+      <div class="workspace-grid">
+        <!-- 1. Quick Unified Logging Panel -->
+        <section id="log-section" class="panel log-panel" aria-labelledby="log-heading">
+          <div class="panel-header">
+            <div>
+              <h1 id="log-heading" class="panel-title">Quick Unified Log</h1>
+              <p class="panel-subtitle">
+                Record blood sugar, influencing factors, or both together.
+              </p>
+            </div>
+            <button type="button" id="cancel-edit-btn" class="btn btn-ghost btn-sm" hidden>
+              Cancel Edit
+            </button>
+          </div>
+
+          <form id="entry-form" class="entry-form" novalidate>
+            <input type="hidden" id="editing-id" value="" />
+
+            <!-- Primary First-Action Row: Blood Sugar + Instant Save -->
+            <div class="quick-log-row">
+              <div class="field-group quick-glucose-field">
+                <label for="glucose-input" class="field-label">
+                  Blood Sugar (mg/dL)
+                  <span class="field-hint">Optional if logging factor only</span>
+                </label>
+                <div class="quick-input-action">
+                  <div class="input-with-unit quick-input-wrap">
+                    <input
+                      id="glucose-input"
+                      type="number"
+                      inputmode="numeric"
+                      min="20"
+                      max="600"
+                      step="1"
+                      placeholder="112"
+                      class="text-input mono-input quick-glucose-input"
+                    />
+                    <span class="input-suffix">mg/dL</span>
+                  </div>
+                  <button type="submit" id="save-entry-btn" class="btn btn-primary quick-save-btn">
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="form-error" class="form-error" role="alert" hidden></div>
+
+            <div class="field-group">
+              <label for="timestamp-input" class="field-label">
+                Date &amp; Time
+                <button type="button" id="set-now-btn" class="inline-link-btn">Now</button>
+              </label>
+              <input
+                id="timestamp-input"
+                type="datetime-local"
+                required
+                class="text-input mono-input"
+              />
+            </div>
+
+            <!-- Single-tap Context Pills -->
+            <div class="field-group">
+              <div class="field-label">
+                <span>Reading Context</span>
+                <button type="button" id="clear-context-btn" class="inline-link-btn" hidden>
+                  Clear
+                </button>
+              </div>
+              <div id="context-pills" class="pill-grid" role="group" aria-label="Reading context">
+                <button type="button" class="context-pill" data-context="Fasting">Fasting</button>
+                <button type="button" class="context-pill" data-context="Before Exercise">Before Exercise</button>
+                <button type="button" class="context-pill" data-context="After Exercise">After Exercise</button>
+                <button type="button" class="context-pill" data-context="Before Bed">Before Bed</button>
+                <button type="button" class="context-pill" data-context="After Meals">After Meals</button>
+                <button type="button" class="context-pill" data-context="Before Meals">Before Meals</button>
+                <button type="button" class="context-pill" data-context="After OTC Medication">After OTC Medication</button>
+                <button type="button" class="context-pill" data-context="After Stress">After Stress</button>
+              </div>
+            </div>
+
+            <!-- Influencing Factors -->
+            <div class="field-group">
+              <span class="field-label">Influencing Factors</span>
+              <div class="factor-toggles" role="group" aria-label="Select influencing factors">
+                <button type="button" class="factor-toggle" data-factor="food" aria-pressed="false">
+                  <span class="factor-swatch swatch-food" aria-hidden="true"></span>
+                  Food
+                </button>
+                <button type="button" class="factor-toggle" data-factor="exercise" aria-pressed="false">
+                  <span class="factor-swatch swatch-exercise" aria-hidden="true"></span>
+                  Exercise
+                </button>
+                <button type="button" class="factor-toggle" data-factor="otcMeds" aria-pressed="false">
+                  <span class="factor-swatch swatch-meds" aria-hidden="true"></span>
+                  OTC Meds
+                </button>
+                <button type="button" class="factor-toggle" data-factor="other" aria-pressed="false">
+                  <span class="factor-swatch swatch-other" aria-hidden="true"></span>
+                  Other
+                </button>
+              </div>
+
+              <!-- Factor Details Containers -->
+              <div id="factor-details" class="factor-details">
+                <div id="detail-food" class="factor-card" hidden>
+                  <div class="factor-card-title">Food Details</div>
+                  <div class="form-row-two">
+                    <input
+                      id="food-note"
+                      type="text"
+                      maxlength="100"
+                      placeholder="Meal or snack (e.g. Oats &amp; berries)"
+                      class="text-input"
+                    />
+                    <div class="input-with-unit">
+                      <input
+                        id="food-carbs"
+                        type="number"
+                        inputmode="numeric"
+                        min="0"
+                        max="400"
+                        placeholder="Carbs (opt)"
+                        class="text-input mono-input"
+                      />
+                      <span class="input-suffix">g</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="detail-exercise" class="factor-card" hidden>
+                  <div class="factor-card-title">Exercise Details</div>
+                  <div class="exercise-controls">
+                    <div class="intensity-group" role="group" aria-label="Exercise intensity">
+                      <button type="button" class="intensity-btn" data-intensity="Light">Light</button>
+                      <button type="button" class="intensity-btn is-selected" data-intensity="Moderate">Moderate</button>
+                      <button type="button" class="intensity-btn" data-intensity="Vigorous">Vigorous</button>
+                    </div>
+                    <div class="duration-row">
+                      <div class="input-with-unit duration-input-wrap">
+                        <input
+                          id="exercise-duration"
+                          type="number"
+                          inputmode="numeric"
+                          min="1"
+                          max="600"
+                          value="30"
+                          class="text-input mono-input"
+                          aria-label="Duration in minutes"
+                        />
+                        <span class="input-suffix">min</span>
+                      </div>
+                      <div class="preset-mins">
+                        <button type="button" class="mini-btn" data-mins="15">15m</button>
+                        <button type="button" class="mini-btn" data-mins="30">30m</button>
+                        <button type="button" class="mini-btn" data-mins="45">45m</button>
+                        <button type="button" class="mini-btn" data-mins="60">60m</button>
+                      </div>
+                    </div>
+                    <input
+                      id="exercise-note"
+                      type="text"
+                      maxlength="100"
+                      placeholder="Activity (e.g. Brisk walk, cycling)"
+                      class="text-input"
+                    />
+                  </div>
+                </div>
+
+                <div id="detail-otcMeds" class="factor-card" hidden>
+                  <div class="factor-card-title">OTC Medication Details</div>
+                  <input
+                    id="meds-note"
+                    type="text"
+                    maxlength="100"
+                    placeholder="Medication &amp; dose (e.g. Ibuprofen 200mg, cold syrup)"
+                    class="text-input"
+                  />
+                </div>
+
+                <div id="detail-other" class="factor-card" hidden>
+                  <div class="factor-card-title">Other Factor Details</div>
+                  <input
+                    id="other-note"
+                    type="text"
+                    maxlength="120"
+                    placeholder="Stress, sleep, illness, hydration, caffeine..."
+                    class="text-input"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-full js-save-entry-btn">
+                Save Entry
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 2. Interactive Multi-Factor Correlation Chart -->
+        <section id="chart-section" class="panel chart-panel" aria-labelledby="chart-heading">
+          <div class="panel-header chart-header">
+            <div>
+              <h2 id="chart-heading" class="panel-title">Multi-Factor Correlation</h2>
+              <p class="panel-subtitle">
+                Compare blood sugar trajectory against independent factor overlays.
+              </p>
+            </div>
+
+            <div class="chart-filters">
+              <div class="segmented-control" role="group" aria-label="Date range">
+                <button type="button" class="range-btn is-selected" data-range="7">7D</button>
+                <button type="button" class="range-btn" data-range="14">14D</button>
+                <button type="button" class="range-btn" data-range="30">30D</button>
+                <button type="button" class="range-btn" data-range="all">All</button>
+              </div>
+
+              <select id="chart-context-filter" class="select-input" aria-label="Filter chart by context">
+                <option value="all">All Contexts</option>
+                <option value="Fasting">Fasting</option>
+                <option value="Before Exercise">Before Exercise</option>
+                <option value="After Exercise">After Exercise</option>
+                <option value="Before Bed">Before Bed</option>
+                <option value="After Meals">After Meals</option>
+                <option value="Before Meals">Before Meals</option>
+                <option value="After OTC Medication">After OTC Medication</option>
+                <option value="After Stress">After Stress</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Independent Factor Overlay Toggles -->
+          <div class="overlay-bar" role="group" aria-label="Toggle factor overlays">
+            <span class="overlay-label">Overlays:</span>
+            <button type="button" class="overlay-toggle is-active" data-overlay="exercise" aria-pressed="true">
+              <span class="factor-swatch swatch-exercise" aria-hidden="true"></span>
+              Exercise
+            </button>
+            <button type="button" class="overlay-toggle is-active" data-overlay="food" aria-pressed="true">
+              <span class="factor-swatch swatch-food" aria-hidden="true"></span>
+              Food
+            </button>
+            <button type="button" class="overlay-toggle is-active" data-overlay="otcMeds" aria-pressed="true">
+              <span class="factor-swatch swatch-meds" aria-hidden="true"></span>
+              OTC Meds
+            </button>
+            <button type="button" class="overlay-toggle is-active" data-overlay="other" aria-pressed="true">
+              <span class="factor-swatch swatch-other" aria-hidden="true"></span>
+              Other
+            </button>
+          </div>
+
+          <div id="chart-container" class="chart-container">
+            <svg id="correlation-svg" class="correlation-svg" role="img" aria-label="Blood sugar and factor correlation timeline"></svg>
+          </div>
+
+          <div id="chart-inspector" class="chart-inspector">
+            <span class="inspector-placeholder">
+              Tap or hover any reading point or factor marker on the timeline to inspect details.
+            </span>
+          </div>
+        </section>
+      </div>
+
+      <!-- Recent Log List -->
+      <section id="recent-section" class="panel" aria-labelledby="recent-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="recent-heading" class="panel-title">Recent Log</h2>
+            <p id="recent-count-label" class="panel-subtitle">0 stored entries</p>
+          </div>
+          <div class="recent-controls">
+            <input
+              id="log-search-input"
+              type="search"
+              placeholder="Search notes, context, factor..."
+              class="text-input search-input"
+              aria-label="Search recent logs"
+            />
+          </div>
+        </div>
+
+        <div id="recent-log-list" class="log-list"></div>
+      </section>
+
+      <!-- 3. Local Persistence & Portability -->
+      <section id="data-section" class="panel" aria-labelledby="data-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="data-heading" class="panel-title">Local Storage &amp; Portability</h2>
+            <p class="panel-subtitle">
+              All entries remain in this browser&apos;s localStorage with zero external servers.
+            </p>
+          </div>
+        </div>
+
+        <div class="portability-actions">
+          <button type="button" id="load-sample-btn" class="btn btn-secondary">
+            Load Sample Week
+          </button>
+          <button type="button" id="export-json-btn" class="btn btn-secondary">
+            Export JSON
+          </button>
+          <label for="import-json-input" class="btn btn-secondary file-btn">
+            Import JSON
+            <input id="import-json-input" type="file" accept=".json,application/json" hidden />
+          </label>
+          <button type="button" id="export-csv-btn" class="btn btn-secondary">
+            Export CSV
+          </button>
+          <button type="button" id="clear-all-btn" class="btn btn-danger-outline">
+            Clear All Data
+          </button>
+        </div>
+        <div id="data-status-msg" class="data-status" role="status" hidden></div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile quick navigation">
+      <a href="#log-section" class="mobile-nav-item">Log</a>
+      <a href="#chart-section" class="mobile-nav-item">Chart</a>
+      <a href="#recent-section" class="mobile-nav-item">History</a>
+      <a href="#data-section" class="mobile-nav-item">Backup</a>
+    </nav>
+
+    <!-- iOS Install Guidance Modal -->
+    <div id="ios-install-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ios-modal-title">
+      <div class="modal-card">
+        <h3 id="ios-modal-title" class="panel-title">Install GlycoTrace on iOS</h3>
+        <p class="modal-body">
+          1. Tap the <strong>Share</strong> button in Safari&apos;s toolbar.<br />
+          2. Scroll down and tap <strong>Add to Home Screen</strong>.
+        </p>
+        <button type="button" id="close-ios-modal-btn" class="btn btn-primary btn-full">
+          Done
+        </button>
+      </div>
+    </div>
+
+    <!-- Undo Toast -->
+    <div id="toast-bar" class="toast-bar" hidden role="status">
+      <span id="toast-message"></span>
+      <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
+    </div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

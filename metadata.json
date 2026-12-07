@@ -1,0 +1,5 @@
+{
+  "name": "GlycoTrace",
+  "description": "Clinical glucose monitoring dashboard with real-time trend curves, time-in-range analytics, meal & insulin logging, and configurable glycemic targets.",
+  "requestFramePermissions": []
+}
