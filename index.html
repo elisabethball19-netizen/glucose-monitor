@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=4" />
+    <link rel="stylesheet" href="./styles.css?v=5" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -233,36 +233,33 @@
               <div id="factor-details" class="factor-details">
                 <div id="detail-food" class="factor-card" hidden>
                   <div class="factor-card-title">Food Details</div>
-                  <div class="form-row-two">
+                  <div class="autocomplete-wrap">
                     <input
                       id="food-note"
                       type="text"
                       maxlength="100"
+                      autocomplete="off"
                       placeholder="Meal or snack (e.g. Oats &amp; berries)"
                       class="text-input"
+                      aria-autocomplete="list"
+                      aria-controls="meal-autocomplete"
                     />
-                    <div class="input-with-unit">
-                      <input
-                        id="food-carbs"
-                        type="number"
-                        inputmode="numeric"
-                        min="0"
-                        max="400"
-                        placeholder="Carbs (opt)"
-                        class="text-input mono-input"
-                      />
-                      <span class="input-suffix">g</span>
-                    </div>
+                    <div id="meal-autocomplete" class="autocomplete-dropdown" role="listbox" hidden></div>
                   </div>
                 </div>
 
                 <div id="detail-exercise" class="factor-card" hidden>
                   <div class="factor-card-title">Exercise Details</div>
+                  <div id="recent-exercise-chips" class="recent-chips-row" hidden></div>
                   <div class="exercise-controls">
+                    <div class="type-group" role="group" aria-label="Exercise type">
+                      <button type="button" class="exercise-type-btn is-selected" data-ex-type="Cardio">Cardio</button>
+                      <button type="button" class="exercise-type-btn" data-ex-type="Strength">Strength</button>
+                    </div>
                     <div class="intensity-group" role="group" aria-label="Exercise intensity">
-                      <button type="button" class="intensity-btn" data-intensity="Light">Light</button>
+                      <button type="button" class="intensity-btn" data-intensity="Low">Low</button>
                       <button type="button" class="intensity-btn is-selected" data-intensity="Moderate">Moderate</button>
-                      <button type="button" class="intensity-btn" data-intensity="Vigorous">Vigorous</button>
+                      <button type="button" class="intensity-btn" data-intensity="High">High</button>
                     </div>
                     <div class="duration-row">
                       <div class="input-with-unit duration-input-wrap">
@@ -474,6 +471,6 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./app.js?v=4" defer></script>
+    <script src="./app.js?v=5" defer></script>
   </body>
 </html>

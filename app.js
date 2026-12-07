@@ -2,6 +2,8 @@
   'use strict';
 
   const STORAGE_KEY = 'glycotrace_pwa_entries_v1';
+  const MEAL_HISTORY_KEY = 'glycotrace_past_meals_v1';
+  const EXERCISE_HISTORY_KEY = 'glycotrace_recent_exercises_v1';
   const LOW_TARGET = 70;
   const HIGH_TARGET = 180;
   const URGENT_LOW = 54;
@@ -20,11 +22,11 @@
         { label: '3h', val: 180 },
       ],
       linkedFactor: 'food',
-      foodPlaceholder: 'What did you eat? (e.g. Oats & berries)',
+      foodPlaceholder: 'What did you eat? (type for past meals)',
       formatTiming: (v) => (v === 0 ? 'just ate' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
     },
     'Before Meals': {
-      title: 'Before Meals — Upcoming Meal',
+      title: 'Before Meals — Timing',
       timingLabel: 'Eating in how many minutes?',
       timingUnit: 'min',
       defaultTiming: 15,
@@ -34,8 +36,6 @@
         { label: '30m', val: 30 },
         { label: '45m', val: 45 },
       ],
-      linkedFactor: 'food',
-      foodPlaceholder: 'Planned meal (optional)',
       formatTiming: (v) => (v === 0 ? 'eating now' : `in ${v}m`),
     },
     'After Exercise': {
@@ -54,7 +54,7 @@
       formatTiming: (v) => (v === 0 ? 'just finished' : v >= 60 && v % 60 === 0 ? `${v / 60}h ago` : `${v}m ago`),
     },
     'Before Exercise': {
-      title: 'Before Exercise — Planned Session',
+      title: 'Before Exercise — Timing',
       timingLabel: 'Starting in how many minutes?',
       timingUnit: 'min',
       defaultTiming: 15,
@@ -64,8 +64,6 @@
         { label: '30m', val: 30 },
         { label: '60m', val: 60 },
       ],
-      linkedFactor: 'exercise',
-      exercisePlaceholder: 'Planned activity (e.g. Run, weights)',
       formatTiming: (v) => (v === 0 ? 'starting now' : `in ${v}m`),
     },
     'After OTC Medication': {
@@ -100,36 +98,23 @@
     },
     Fasting: {
       title: 'Fasting — Duration',
-      timingLabel: 'Hours fasted',
+      timingLabel: 'Fasting duration',
       timingUnit: 'hrs',
-      defaultTiming: 10,
+      defaultTiming: 12,
       presets: [
-        { label: '8h', val: 8 },
-        { label: '10h', val: 10 },
         { label: '12h', val: 12 },
         { label: '14h', val: 14 },
+        { label: '16h', val: 16 },
+        { label: '18h', val: 18 },
       ],
-      notePlaceholder: 'Overnight / morning fasting note (optional)',
       formatTiming: (v) => `${v}h fasted`,
-    },
-    'Before Bed': {
-      title: 'Before Bed — Evening Timing',
-      timingLabel: 'Hours since last meal or snack',
-      timingUnit: 'hrs',
-      defaultTiming: 3,
-      presets: [
-        { label: '1h', val: 1 },
-        { label: '2h', val: 2 },
-        { label: '3h', val: 3 },
-        { label: '4h+', val: 4 },
-      ],
-      notePlaceholder: 'Evening snack or bedtime note (optional)',
-      formatTiming: (v) => `${v}h post-meal`,
     },
   };
 
   const state = {
     entries: loadEntries(),
+    mealHistory: [],
+    exerciseHistory: [],
     selectedContext: '',
     contextLevel: 'Moderate',
     autoOpenedFactor: null,
@@ -139,6 +124,7 @@
       otcMeds: false,
       other: false,
     },
+    exerciseType: 'Cardio',
     exerciseIntensity: 'Moderate',
     chartRange: '7', // '7' | '14' | '30' | 'all'
     chartContext: 'all',
@@ -193,7 +179,9 @@
     detailOtcMeds: document.getElementById('detail-otcMeds'),
     detailOther: document.getElementById('detail-other'),
     foodNote: document.getElementById('food-note'),
-    foodCarbs: document.getElementById('food-carbs'),
+    mealAutocomplete: document.getElementById('meal-autocomplete'),
+    recentExerciseChips: document.getElementById('recent-exercise-chips'),
+    exerciseTypeBtns: document.querySelectorAll('.exercise-type-btn'),
     intensityBtns: document.querySelectorAll('.intensity-btn'),
     exerciseDuration: document.getElementById('exercise-duration'),
     presetMinBtns: document.querySelectorAll('.mini-btn[data-mins]'),
@@ -224,6 +212,7 @@
   initServiceWorker();
   initInstallHandling();
   initConnectivityBanner();
+  initHistories();
   setTimestampToNow();
   bindEvents();
   renderAll();
@@ -332,6 +321,126 @@
     );
   }
 
+  function normalizeExerciseIntensity(raw) {
+    if (raw === 'Low' || raw === 'Light') return 'Low';
+    if (raw === 'High' || raw === 'Vigorous') return 'High';
+    return 'Moderate';
+  }
+
+  function normalizeExerciseType(raw) {
+    return raw === 'Strength' ? 'Strength' : 'Cardio';
+  }
+
+  function initHistories() {
+    try {
+      const mealsRaw = localStorage.getItem(MEAL_HISTORY_KEY);
+      if (mealsRaw) {
+        const parsed = JSON.parse(mealsRaw);
+        if (Array.isArray(parsed)) {
+          state.mealHistory = parsed.filter((m) => typeof m === 'string' && m.trim() !== '');
+        }
+      }
+    } catch {
+      state.mealHistory = [];
+    }
+
+    try {
+      const exRaw = localStorage.getItem(EXERCISE_HISTORY_KEY);
+      if (exRaw) {
+        const parsed = JSON.parse(exRaw);
+        if (Array.isArray(parsed)) {
+          state.exerciseHistory = parsed.filter(
+            (ex) => ex && typeof ex === 'object' && typeof ex.durationMin === 'number',
+          );
+        }
+      }
+    } catch {
+      state.exerciseHistory = [];
+    }
+
+    if (state.mealHistory.length === 0 || state.exerciseHistory.length === 0) {
+      syncHistoriesFromEntries();
+    }
+  }
+
+  function saveHistories() {
+    try {
+      localStorage.setItem(MEAL_HISTORY_KEY, JSON.stringify(state.mealHistory));
+      localStorage.setItem(EXERCISE_HISTORY_KEY, JSON.stringify(state.exerciseHistory));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }
+
+  function recordMealHistory(mealName) {
+    const clean = (mealName || '').trim();
+    if (!clean || clean === 'Meal / snack logged') return;
+    const lower = clean.toLowerCase();
+    state.mealHistory = [
+      clean,
+      ...state.mealHistory.filter((m) => m.toLowerCase() !== lower),
+    ].slice(0, 30);
+    saveHistories();
+  }
+
+  function exerciseSignature(ex) {
+    const type = normalizeExerciseType(ex.type);
+    const intensity = normalizeExerciseIntensity(ex.intensity);
+    const dur = Math.round(Number(ex.durationMin) || 30);
+    const note = (ex.note || '').trim().toLowerCase();
+    return `${type}|${intensity}|${dur}|${note}`;
+  }
+
+  function recordExerciseHistory(ex) {
+    if (!ex || typeof ex.durationMin !== 'number') return;
+    const normalized = {
+      type: normalizeExerciseType(ex.type),
+      intensity: normalizeExerciseIntensity(ex.intensity),
+      durationMin: Math.round(ex.durationMin),
+      note: (ex.note || '').trim(),
+    };
+    const sig = exerciseSignature(normalized);
+    state.exerciseHistory = [
+      normalized,
+      ...state.exerciseHistory.filter((item) => exerciseSignature(item) !== sig),
+    ].slice(0, 6);
+    saveHistories();
+  }
+
+  function syncHistoriesFromEntries() {
+    const sortedDesc = [...state.entries].sort((a, b) => b.timestamp - a.timestamp);
+    const seenMeals = new Set(state.mealHistory.map((m) => m.toLowerCase()));
+    const seenEx = new Set(state.exerciseHistory.map(exerciseSignature));
+
+    sortedDesc.forEach((entry) => {
+      const f = entry.factors || {};
+      if (f.food?.note && f.food.note !== 'Meal / snack logged') {
+        const clean = f.food.note.trim();
+        if (clean && !seenMeals.has(clean.toLowerCase())) {
+          seenMeals.add(clean.toLowerCase());
+          state.mealHistory.push(clean);
+        }
+      }
+      if (f.exercise && typeof f.exercise.durationMin === 'number') {
+        const normalized = {
+          type: normalizeExerciseType(f.exercise.type),
+          intensity: normalizeExerciseIntensity(f.exercise.intensity),
+          durationMin: Math.round(f.exercise.durationMin),
+          note: (f.exercise.note || '').trim(),
+        };
+        const sig = exerciseSignature(normalized);
+        if (!seenEx.has(sig)) {
+          seenEx.add(sig);
+          state.exerciseHistory.push(normalized);
+        }
+      }
+    });
+
+    state.mealHistory = state.mealHistory.slice(0, 30);
+    state.exerciseHistory = state.exerciseHistory.slice(0, 6);
+    saveHistories();
+  }
+
   // --- Event Bindings ---
   function bindEvents() {
     const quickJumpBtn = document.getElementById('quick-jump-log');
@@ -380,6 +489,13 @@
       });
     });
 
+    el.exerciseTypeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.exerciseType = btn.dataset.exType === 'Strength' ? 'Strength' : 'Cardio';
+        syncExerciseTypeUI();
+      });
+    });
+
     el.intensityBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         state.exerciseIntensity = btn.dataset.intensity || 'Moderate';
@@ -391,6 +507,44 @@
       btn.addEventListener('click', () => {
         el.exerciseDuration.value = btn.dataset.mins || '30';
       });
+    });
+
+    el.recentExerciseChips.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-ex-idx]');
+      if (!chip) return;
+      const idx = Number(chip.dataset.exIdx);
+      const item = state.exerciseHistory[idx];
+      if (!item) return;
+      state.exerciseType = normalizeExerciseType(item.type);
+      state.exerciseIntensity = normalizeExerciseIntensity(item.intensity);
+      el.exerciseDuration.value = String(item.durationMin);
+      el.exerciseNote.value = item.note || '';
+      syncExerciseTypeUI();
+      syncExerciseIntensityUI();
+    });
+
+    el.foodNote.addEventListener('input', renderMealAutocomplete);
+    el.foodNote.addEventListener('focus', renderMealAutocomplete);
+    el.foodNote.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        el.mealAutocomplete.hidden = true;
+      }
+    });
+
+    const pickMealItem = (e) => {
+      const item = e.target.closest('.autocomplete-item');
+      if (!item) return;
+      if (e.type === 'mousedown') e.preventDefault();
+      el.foodNote.value = item.dataset.meal || '';
+      el.mealAutocomplete.hidden = true;
+    };
+    el.mealAutocomplete.addEventListener('mousedown', pickMealItem);
+    el.mealAutocomplete.addEventListener('click', pickMealItem);
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.autocomplete-wrap')) {
+        el.mealAutocomplete.hidden = true;
+      }
     });
 
     el.cancelEditBtn.addEventListener('click', resetForm);
@@ -500,7 +654,7 @@
   }
 
   function isFactorEmpty(key) {
-    if (key === 'food') return !el.foodNote.value.trim() && !el.foodCarbs.value.trim();
+    if (key === 'food') return !el.foodNote.value.trim();
     if (key === 'exercise') return !el.exerciseNote.value.trim();
     if (key === 'otcMeds') return !el.medsNote.value.trim();
     if (key === 'other') return !el.otherNote.value.trim();
@@ -570,6 +724,18 @@
     el.detailExercise.hidden = !state.activeFactors.exercise;
     el.detailOtcMeds.hidden = !state.activeFactors.otcMeds;
     el.detailOther.hidden = !state.activeFactors.other;
+    if (state.activeFactors.exercise) {
+      renderRecentExerciseChips();
+    }
+    if (!state.activeFactors.food) {
+      el.mealAutocomplete.hidden = true;
+    }
+  }
+
+  function syncExerciseTypeUI() {
+    el.exerciseTypeBtns.forEach((btn) => {
+      btn.classList.toggle('is-selected', btn.dataset.exType === state.exerciseType);
+    });
   }
 
   function syncExerciseIntensityUI() {
@@ -579,6 +745,48 @@
         btn.dataset.intensity === state.exerciseIntensity,
       );
     });
+  }
+
+  function renderMealAutocomplete() {
+    const q = el.foodNote.value.trim().toLowerCase();
+    const matches = state.mealHistory.filter((meal) => {
+      if (!q) return true;
+      const lower = meal.toLowerCase();
+      return lower.includes(q) && lower !== q;
+    });
+
+    if (matches.length === 0) {
+      el.mealAutocomplete.hidden = true;
+      el.mealAutocomplete.innerHTML = '';
+      return;
+    }
+
+    el.mealAutocomplete.innerHTML = matches
+      .slice(0, 8)
+      .map(
+        (meal) =>
+          `<button type="button" class="autocomplete-item" role="option" data-meal="${escapeHtml(meal)}">${escapeHtml(meal)}</button>`,
+      )
+      .join('');
+    el.mealAutocomplete.hidden = false;
+  }
+
+  function renderRecentExerciseChips() {
+    if (state.exerciseHistory.length === 0) {
+      el.recentExerciseChips.hidden = true;
+      el.recentExerciseChips.innerHTML = '';
+      return;
+    }
+
+    el.recentExerciseChips.innerHTML = state.exerciseHistory
+      .map((ex, idx) => {
+        const label = ex.note
+          ? `${ex.type} · ${ex.intensity} · ${ex.durationMin}m (${ex.note})`
+          : `${ex.type} · ${ex.intensity} · ${ex.durationMin}m`;
+        return `<button type="button" class="recent-chip" data-ex-idx="${idx}">${escapeHtml(label)}</button>`;
+      })
+      .join('');
+    el.recentExerciseChips.hidden = false;
   }
 
   function showFormError(msg) {
@@ -614,16 +822,11 @@
 
     const factors = {};
     if (state.activeFactors.food) {
-      const carbsRaw = el.foodCarbs.value.trim();
-      const carbs = carbsRaw === '' ? null : Math.max(0, Math.round(Number(carbsRaw)));
-      if (carbsRaw !== '' && !Number.isFinite(carbs)) {
-        showFormError('Enter a valid carbohydrate amount in grams.');
-        return;
-      }
+      const mealName = el.foodNote.value.trim() || 'Meal / snack logged';
       factors.food = {
-        note: el.foodNote.value.trim() || 'Meal / snack logged',
-        carbsGrams: carbs,
+        note: mealName,
       };
+      recordMealHistory(mealName);
     }
 
     if (state.activeFactors.exercise) {
@@ -633,10 +836,12 @@
         return;
       }
       factors.exercise = {
+        type: state.exerciseType,
         intensity: state.exerciseIntensity,
         durationMin: Math.round(dur),
         note: el.exerciseNote.value.trim() || '',
       };
+      recordExerciseHistory(factors.exercise);
     }
 
     if (state.activeFactors.otcMeds) {
@@ -735,9 +940,10 @@
       otcMeds: false,
       other: false,
     };
+    state.exerciseType = 'Cardio';
     state.exerciseIntensity = 'Moderate';
     el.foodNote.value = '';
-    el.foodCarbs.value = '';
+    el.mealAutocomplete.hidden = true;
     el.exerciseDuration.value = '30';
     el.exerciseNote.value = '';
     el.medsNote.value = '';
@@ -750,6 +956,7 @@
     showFormError('');
     syncContextPillsUI();
     syncFactorUI();
+    syncExerciseTypeUI();
     syncExerciseIntensityUI();
   }
 
@@ -777,11 +984,9 @@
     };
 
     el.foodNote.value = f.food?.note || '';
-    el.foodCarbs.value = f.food?.carbsGrams !== null && f.food?.carbsGrams !== undefined
-      ? String(f.food.carbsGrams)
-      : '';
 
-    state.exerciseIntensity = f.exercise?.intensity || 'Moderate';
+    state.exerciseType = normalizeExerciseType(f.exercise?.type);
+    state.exerciseIntensity = normalizeExerciseIntensity(f.exercise?.intensity);
     el.exerciseDuration.value = f.exercise?.durationMin ? String(f.exercise.durationMin) : '30';
     el.exerciseNote.value = f.exercise?.note || '';
 
@@ -801,6 +1006,7 @@
     el.contextNoteInput.value = cd.note || '';
 
     syncFactorUI();
+    syncExerciseTypeUI();
     syncExerciseIntensityUI();
 
     document.getElementById('log-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1233,16 +1439,14 @@
     if (!factors) return [];
     const list = [];
     if (factors.food) {
-      const carbs =
-        factors.food.carbsGrams !== null && factors.food.carbsGrams !== undefined
-          ? ` (${factors.food.carbsGrams}g carbs)`
-          : '';
-      list.push(`Food: ${factors.food.note}${carbs}`);
+      list.push(`Food: ${factors.food.note}`);
     }
     if (factors.exercise) {
+      const exType = normalizeExerciseType(factors.exercise.type);
+      const exInt = normalizeExerciseIntensity(factors.exercise.intensity);
       const note = factors.exercise.note ? ` — ${factors.exercise.note}` : '';
       list.push(
-        `Exercise: ${factors.exercise.intensity} · ${factors.exercise.durationMin} min${note}`,
+        `Exercise: ${exType} · ${exInt} · ${factors.exercise.durationMin} min${note}`,
       );
     }
     if (factors.otcMeds) {
@@ -1259,8 +1463,10 @@
     state.undoSnapshot = [...state.entries];
     state.entries = buildSampleWeekEntries();
     state.inspectedId = null;
+    syncHistoriesFromEntries();
     saveEntries();
     renderAll();
+    if (state.activeFactors.exercise) renderRecentExerciseChips();
     showDataStatus(`Loaded ${state.entries.length} sample entries across 7 days.`);
     showToast('Loaded sample 7-day dataset.', true);
   }
@@ -1278,46 +1484,46 @@
 
     const templates = [
       { d: 6, h: 7, m: 15, g: 94, ctx: 'Fasting', factors: {} },
-      { d: 6, h: 8, m: 0, g: null, ctx: 'Before Meals', factors: { food: { note: 'Steel-cut oats & blueberries', carbsGrams: 42 } } },
+      { d: 6, h: 8, m: 0, g: null, ctx: 'Before Meals', factors: { food: { note: 'Steel-cut oats & blueberries' } } },
       { d: 6, h: 9, m: 45, g: 146, ctx: 'After Meals', factors: {} },
-      { d: 6, h: 17, m: 10, g: 118, ctx: 'Before Exercise', factors: { exercise: { intensity: 'Moderate', durationMin: 35, note: 'Neighborhood walk' } } },
-      { d: 6, h: 18, m: 5, g: 96, ctx: 'After Exercise', factors: {} },
+      { d: 6, h: 17, m: 10, g: 118, ctx: 'Before Exercise', factors: {} },
+      { d: 6, h: 18, m: 5, g: 96, ctx: 'After Exercise', factors: { exercise: { type: 'Cardio', intensity: 'Moderate', durationMin: 35, note: 'Neighborhood walk' } } },
       { d: 6, h: 22, m: 15, g: 108, ctx: 'Before Bed', factors: {} },
 
       { d: 5, h: 7, m: 10, g: 98, ctx: 'Fasting', factors: {} },
-      { d: 5, h: 12, m: 30, g: 105, ctx: 'Before Meals', factors: { food: { note: 'Turkey sourdough sandwich & apple', carbsGrams: 54 } } },
+      { d: 5, h: 12, m: 30, g: 105, ctx: 'Before Meals', factors: { food: { note: 'Turkey sourdough sandwich & apple' } } },
       { d: 5, h: 14, m: 15, g: 172, ctx: 'After Meals', factors: {} },
       { d: 5, h: 16, m: 0, g: 164, ctx: 'After Stress', factors: { other: { note: 'Tight afternoon deadline' } } },
       { d: 5, h: 22, m: 30, g: 114, ctx: 'Before Bed', factors: {} },
 
       { d: 4, h: 7, m: 20, g: 91, ctx: 'Fasting', factors: {} },
       { d: 4, h: 11, m: 15, g: null, ctx: '', factors: { otcMeds: { note: 'Ibuprofen 200mg for headache' } } },
-      { d: 4, h: 13, m: 0, g: 119, ctx: 'After OTC Medication', factors: { food: { note: 'Salmon quinoa bowl', carbsGrams: 46 } } },
+      { d: 4, h: 13, m: 0, g: 119, ctx: 'After OTC Medication', factors: { food: { note: 'Salmon quinoa bowl' } } },
       { d: 4, h: 15, m: 0, g: 151, ctx: 'After Meals', factors: {} },
-      { d: 4, h: 18, m: 30, g: 128, ctx: 'Before Exercise', factors: { exercise: { intensity: 'Vigorous', durationMin: 45, note: 'Indoor cycling intervals' } } },
-      { d: 4, h: 19, m: 30, g: 88, ctx: 'After Exercise', factors: {} },
+      { d: 4, h: 18, m: 30, g: 128, ctx: 'Before Exercise', factors: {} },
+      { d: 4, h: 19, m: 30, g: 88, ctx: 'After Exercise', factors: { exercise: { type: 'Cardio', intensity: 'High', durationMin: 45, note: 'Indoor cycling intervals' } } },
 
       { d: 3, h: 7, m: 0, g: 89, ctx: 'Fasting', factors: {} },
-      { d: 3, h: 8, m: 30, g: 102, ctx: 'Before Meals', factors: { food: { note: 'Two eggs, avocado toast', carbsGrams: 28 } } },
+      { d: 3, h: 8, m: 30, g: 102, ctx: 'Before Meals', factors: { food: { note: 'Two eggs, avocado toast' } } },
       { d: 3, h: 10, m: 15, g: 129, ctx: 'After Meals', factors: {} },
-      { d: 3, h: 19, m: 0, g: 116, ctx: 'Before Meals', factors: { food: { note: 'Pasta primavera', carbsGrams: 68 } } },
+      { d: 3, h: 19, m: 0, g: 116, ctx: 'Before Meals', factors: { food: { note: 'Pasta primavera' } } },
       { d: 3, h: 20, m: 50, g: 192, ctx: 'After Meals', factors: {} },
       { d: 3, h: 22, m: 45, g: 138, ctx: 'Before Bed', factors: {} },
 
       { d: 2, h: 7, m: 25, g: 101, ctx: 'Fasting', factors: {} },
-      { d: 2, h: 12, m: 20, g: 107, ctx: 'Before Meals', factors: { food: { note: 'Chicken Caesar salad', carbsGrams: 22 } } },
+      { d: 2, h: 12, m: 20, g: 107, ctx: 'Before Meals', factors: { food: { note: 'Chicken Caesar salad' } } },
       { d: 2, h: 14, m: 0, g: 124, ctx: 'After Meals', factors: {} },
-      { d: 2, h: 17, m: 30, g: null, ctx: 'Before Exercise', factors: { exercise: { intensity: 'Light', durationMin: 25, note: 'Mobility & stretching' } } },
+      { d: 2, h: 17, m: 30, g: null, ctx: 'After Exercise', factors: { exercise: { type: 'Strength', intensity: 'Low', durationMin: 25, note: 'Mobility & core' } } },
       { d: 2, h: 22, m: 20, g: 104, ctx: 'Before Bed', factors: {} },
 
       { d: 1, h: 7, m: 10, g: 93, ctx: 'Fasting', factors: { other: { note: '7.5h restful sleep' } } },
-      { d: 1, h: 13, m: 10, g: 112, ctx: 'Before Meals', factors: { food: { note: 'Burrito bowl with black beans', carbsGrams: 52 } } },
+      { d: 1, h: 13, m: 10, g: 112, ctx: 'Before Meals', factors: { food: { note: 'Burrito bowl with black beans' } } },
       { d: 1, h: 15, m: 0, g: 162, ctx: 'After Meals', factors: {} },
-      { d: 1, h: 18, m: 0, g: 131, ctx: 'Before Exercise', factors: { exercise: { intensity: 'Moderate', durationMin: 40, note: 'Evening jog' } } },
-      { d: 1, h: 19, m: 0, g: 99, ctx: 'After Exercise', factors: {} },
+      { d: 1, h: 18, m: 0, g: 131, ctx: 'Before Exercise', factors: {} },
+      { d: 1, h: 19, m: 0, g: 99, ctx: 'After Exercise', factors: { exercise: { type: 'Strength', intensity: 'Moderate', durationMin: 40, note: 'Upper body weights' } } },
 
       { d: 0, h: 7, m: 15, g: 95, ctx: 'Fasting', factors: {} },
-      { d: 0, h: 10, m: 0, g: 138, ctx: 'After Meals', factors: { food: { note: 'Greek yogurt, walnuts, chia', carbsGrams: 26 } } },
+      { d: 0, h: 10, m: 0, g: 138, ctx: 'After Meals', factors: { food: { note: 'Greek yogurt, walnuts, chia' } } },
       { d: 0, h: 12, m: 45, g: 109, ctx: 'After OTC Medication', factors: { otcMeds: { note: 'Daily allergy tablet (loratadine)' } } },
     ];
 
@@ -1372,8 +1578,10 @@
         valid.forEach((item) => map.set(item.id, item));
         state.entries = Array.from(map.values()).sort((a, b) => b.timestamp - a.timestamp);
 
+        syncHistoriesFromEntries();
         saveEntries();
         renderAll();
+        if (state.activeFactors.exercise) renderRecentExerciseChips();
         showDataStatus(`Imported ${valid.length} entries from ${file.name}.`);
         showToast(`Imported ${valid.length} entries.`, true);
       } catch {
@@ -1393,7 +1601,7 @@
       'Context',
       'Context Details',
       'Food Note',
-      'Carbs (g)',
+      'Exercise Type',
       'Exercise Intensity',
       'Exercise Duration (min)',
       'Exercise Note',
@@ -1413,8 +1621,8 @@
         entry.context || '',
         entry.contextDetails?.summary || '',
         f.food?.note || '',
-        f.food?.carbsGrams ?? '',
-        f.exercise?.intensity || '',
+        f.exercise ? normalizeExerciseType(f.exercise.type) : '',
+        f.exercise ? normalizeExerciseIntensity(f.exercise.intensity) : '',
         f.exercise?.durationMin ?? '',
         f.exercise?.note || '',
         f.otcMeds?.note || '',
