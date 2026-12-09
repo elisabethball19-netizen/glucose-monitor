@@ -1,9 +1,10 @@
-const CACHE_NAME = 'glycotrace-pwa-v15';
+const CACHE_NAME = 'glycotrace-pwa-v20';
 
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './fiber-dictionary.js',
   './app.js',
   './manifest.json',
   './icon.svg',
