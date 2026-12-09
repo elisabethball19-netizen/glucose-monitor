@@ -136,6 +136,7 @@
     timingManualOverride: false,
     logFiberManualOverride: false,
     fiberPageManualOverride: false,
+    fiberQtyManualOverride: false,
     activeFactors: {
       food: false,
       bedtimeSnack: false,
@@ -242,6 +243,7 @@
     fiberProgressFill: document.getElementById('fiber-progress-fill'),
     fiberForm: document.getElementById('fiber-form'),
     fiberEditingId: document.getElementById('fiber-editing-id'),
+    fiberQtyInput: document.getElementById('fiber-qty-input'),
     fiberFoodInput: document.getElementById('fiber-food-input'),
     fiberAutocomplete: document.getElementById('fiber-autocomplete'),
     fiberGramsInput: document.getElementById('fiber-grams-input'),
@@ -387,14 +389,19 @@
   }
 
   function isValidFiberEntry(item) {
+    const rawName = item?.itemName || item?.foodName;
+    const hasQty =
+      item?.quantity === undefined ||
+      (typeof item.quantity === 'number' && Number.isFinite(item.quantity) && item.quantity > 0);
     return (
       item &&
       typeof item === 'object' &&
       typeof item.id === 'string' &&
       typeof item.timestamp === 'number' &&
       Number.isFinite(item.timestamp) &&
-      typeof item.foodName === 'string' &&
-      item.foodName.trim() !== '' &&
+      typeof rawName === 'string' &&
+      rawName.trim() !== '' &&
+      hasQty &&
       typeof item.fiberG === 'number' &&
       Number.isFinite(item.fiberG) &&
       item.fiberG >= 0
@@ -403,6 +410,55 @@
 
   function roundFiber(val) {
     return Math.round(val * 10) / 10;
+  }
+
+  function roundUnitRate(val) {
+    return Math.round(val * 10000) / 10000;
+  }
+
+  function formatFiberQty(qty) {
+    const num = Number(qty);
+    if (!Number.isFinite(num) || num <= 0) return '1';
+    return String(Math.round(num * 1000) / 1000);
+  }
+
+  function formatFiberDisplayName(quantity, itemName) {
+    const clean = String(itemName || '').trim();
+    const qty = Number(quantity);
+    if (!Number.isFinite(qty) || qty <= 0 || qty === 1) return clean;
+    return `${formatFiberQty(qty)} × ${clean}`;
+  }
+
+  function parseLeadingFoodInput(rawText) {
+    if (globalThis.GLYCO_FIBER_DICT?.parseLeadingFoodQuantity) {
+      return globalThis.GLYCO_FIBER_DICT.parseLeadingFoodQuantity(rawText);
+    }
+    const clean = String(rawText || '').replace(/\s+/g, ' ').trim();
+    return { hasLeadingQty: false, quantity: 1, itemName: clean };
+  }
+
+  function normalizeFiberEntry(item) {
+    const rawName = String(item?.itemName || item?.foodName || '').replace(/\s+/g, ' ').trim();
+    let qty = Number(item?.quantity);
+    let cleanItemName = rawName;
+    if (!Number.isFinite(qty) || qty <= 0) {
+      const parsed = parseLeadingFoodInput(rawName);
+      if (parsed.hasLeadingQty) {
+        qty = parsed.quantity;
+        cleanItemName = parsed.itemName;
+      } else {
+        qty = 1;
+      }
+    }
+    qty = Math.round(qty * 1000) / 1000;
+    return {
+      id: item.id,
+      timestamp: item.timestamp,
+      quantity: qty,
+      itemName: cleanItemName,
+      foodName: formatFiberDisplayName(qty, cleanItemName),
+      fiberG: roundFiber(item.fiberG),
+    };
   }
 
   function normalizeFoodLookupKey(raw) {
@@ -417,7 +473,9 @@
       const rawEntries = localStorage.getItem(FIBER_ENTRIES_KEY);
       if (rawEntries) {
         const parsed = JSON.parse(rawEntries);
-        state.fiberEntries = Array.isArray(parsed) ? parsed.filter(isValidFiberEntry) : [];
+        state.fiberEntries = Array.isArray(parsed)
+          ? parsed.filter(isValidFiberEntry).map(normalizeFiberEntry)
+          : [];
       }
     } catch {
       state.fiberEntries = [];
@@ -443,13 +501,15 @@
           const clean = {};
           Object.keys(parsedDict).forEach((k) => {
             const item = parsedDict[k];
-            const name = String(item?.name || k).trim();
-            const fiberG = Number(item?.fiberG);
+            const name = String(item?.name || k).replace(/\s+/g, ' ').trim();
+            const rawPerUnit = Number(item?.fiberPerUnit ?? item?.fiberG);
             const normKey = normalizeFoodLookupKey(name);
-            if (normKey && Number.isFinite(fiberG) && fiberG >= 0 && fiberG <= 200) {
+            if (normKey && Number.isFinite(rawPerUnit) && rawPerUnit >= 0 && rawPerUnit <= 200) {
+              const fiberPerUnit = roundUnitRate(rawPerUnit);
               clean[normKey] = {
                 name,
-                fiberG: roundFiber(fiberG),
+                fiberPerUnit,
+                fiberG: roundFiber(fiberPerUnit),
                 updatedAt: Number(item?.updatedAt) || Date.now(),
               };
             }
@@ -490,17 +550,21 @@
     }
   }
 
-  function learnPersonalFoodFiber(foodName, fiberG) {
-    const cleanName = String(foodName || '').trim();
+  function learnPersonalFoodFiber(itemName, fiberG, quantity = 1) {
+    const cleanName = String(itemName || '').replace(/\s+/g, ' ').trim();
     if (!cleanName || cleanName === 'Meal / snack logged' || cleanName === 'Bedtime snack') {
       return;
     }
+    const qty = Number(quantity);
     if (!Number.isFinite(fiberG) || fiberG < 0 || fiberG > 200) return;
+    if (!Number.isFinite(qty) || qty <= 0) return;
     const key = normalizeFoodLookupKey(cleanName);
     if (!key) return;
+    const fiberPerUnit = roundUnitRate(fiberG / qty);
     state.personalFiberDict[key] = {
       name: cleanName,
-      fiberG: roundFiber(fiberG),
+      fiberPerUnit,
+      fiberG: roundFiber(fiberPerUnit),
       updatedAt: Date.now(),
     };
     savePersonalFiberDict();
@@ -1024,29 +1088,51 @@
       if (!item) return;
       if (e.type === 'mousedown') e.preventDefault();
       const pickedName = item.dataset.meal || '';
-      const pickedFiber = item.dataset.fiber;
-      el.foodNote.value = pickedName;
+      const parsedTyped = parseLeadingFoodInput(el.foodNote.value);
+      const qty = parsedTyped.hasLeadingQty ? parsedTyped.quantity : 1;
+      const pickedRate = Number(item.dataset.fiberPerUnit ?? item.dataset.fiber);
+      el.foodNote.value = qty !== 1 ? `${formatFiberQty(qty)} ${pickedName}` : pickedName;
       el.mealAutocomplete.hidden = true;
       state.logFiberManualOverride = false;
       if (el.foodFiberInput) {
-        if (pickedFiber !== undefined && pickedFiber !== '') {
-          el.foodFiberInput.value = pickedFiber;
+        if (Number.isFinite(pickedRate) && pickedRate >= 0) {
+          el.foodFiberInput.value = String(roundFiber(qty * pickedRate));
         } else {
-          autoFillFiberFromFood(pickedName, el.foodFiberInput, false);
+          autoFillFiberFromFood(pickedName, el.foodFiberInput, false, qty);
         }
       }
     };
     el.mealAutocomplete.addEventListener('mousedown', pickMealItem);
     el.mealAutocomplete.addEventListener('click', pickMealItem);
 
+    if (el.fiberQtyInput) {
+      const onQtyChange = () => {
+        state.fiberQtyManualOverride = true;
+        recalculateFiberPageGrams();
+      };
+      el.fiberQtyInput.addEventListener('input', onQtyChange);
+      el.fiberQtyInput.addEventListener('change', onQtyChange);
+    }
+
     if (el.fiberFoodInput && el.fiberAutocomplete) {
       el.fiberFoodInput.addEventListener('input', () => {
+        const parsed = parseLeadingFoodInput(el.fiberFoodInput.value);
+        if (!state.fiberQtyManualOverride && el.fiberQtyInput) {
+          el.fiberQtyInput.value = parsed.hasLeadingQty ? String(parsed.quantity) : '1';
+        }
         renderFoodAutocomplete(el.fiberFoodInput, el.fiberAutocomplete);
-        autoFillFiberFromFood(
-          el.fiberFoodInput.value,
-          el.fiberGramsInput,
-          state.fiberPageManualOverride,
-        );
+        recalculateFiberPageGrams();
+      });
+      el.fiberFoodInput.addEventListener('blur', () => {
+        const parsed = parseLeadingFoodInput(el.fiberFoodInput.value);
+        const curQty = el.fiberQtyInput ? Number(el.fiberQtyInput.value) : 1;
+        if (
+          parsed.hasLeadingQty &&
+          (!state.fiberQtyManualOverride || curQty === parsed.quantity)
+        ) {
+          if (el.fiberQtyInput) el.fiberQtyInput.value = String(parsed.quantity);
+          el.fiberFoodInput.value = parsed.itemName;
+        }
       });
       el.fiberFoodInput.addEventListener('focus', () => {
         renderFoodAutocomplete(el.fiberFoodInput, el.fiberAutocomplete);
@@ -1062,15 +1148,20 @@
         if (!item) return;
         if (e.type === 'mousedown') e.preventDefault();
         const pickedName = item.dataset.meal || '';
-        const pickedFiber = item.dataset.fiber;
+        const parsedCurrent = parseLeadingFoodInput(el.fiberFoodInput.value);
+        if (!state.fiberQtyManualOverride && el.fiberQtyInput && parsedCurrent.hasLeadingQty) {
+          el.fiberQtyInput.value = String(parsedCurrent.quantity);
+        }
+        const qty = getFiberPageQuantity();
+        const pickedRate = Number(item.dataset.fiberPerUnit ?? item.dataset.fiber);
         el.fiberFoodInput.value = pickedName;
         el.fiberAutocomplete.hidden = true;
         state.fiberPageManualOverride = false;
         if (el.fiberGramsInput) {
-          if (pickedFiber !== undefined && pickedFiber !== '') {
-            el.fiberGramsInput.value = pickedFiber;
+          if (Number.isFinite(pickedRate) && pickedRate >= 0) {
+            el.fiberGramsInput.value = String(roundFiber(qty * pickedRate));
           } else {
-            autoFillFiberFromFood(pickedName, el.fiberGramsInput, false);
+            autoFillFiberFromFood(pickedName, el.fiberGramsInput, false, qty);
           }
         }
       };
@@ -1625,20 +1716,22 @@
   function renderFoodAutocomplete(inputEl, dropdownEl) {
     if (!inputEl || !dropdownEl) return;
     const rawQuery = inputEl.value.trim();
+    const parsedQuery = parseLeadingFoodInput(rawQuery);
+    const effectiveQuery = parsedQuery.hasLeadingQty ? parsedQuery.itemName : rawQuery;
     let suggestions = [];
     if (globalThis.GLYCO_FIBER_DICT?.getFoodSuggestions) {
       suggestions = globalThis.GLYCO_FIBER_DICT.getFoodSuggestions(
-        rawQuery,
+        effectiveQuery,
         state.personalFiberDict,
         state.mealHistory,
         8,
       );
     } else {
-      const q = rawQuery.toLowerCase();
+      const q = effectiveQuery.toLowerCase();
       suggestions = state.mealHistory
         .filter((meal) => !q || (meal.toLowerCase().includes(q) && meal.toLowerCase() !== q))
         .slice(0, 8)
-        .map((name) => ({ name, fiberG: null, source: 'history' }));
+        .map((name) => ({ name, fiberG: null, fiberPerUnit: null, source: 'history' }));
     }
 
     if (suggestions.length === 0) {
@@ -1649,10 +1742,19 @@
 
     dropdownEl.innerHTML = suggestions
       .map((item) => {
+        const rawRate = item.fiberPerUnit !== null && item.fiberPerUnit !== undefined
+          ? item.fiberPerUnit
+          : item.fiberG;
+        const hasRate = rawRate !== null && rawRate !== undefined && Number.isFinite(Number(rawRate));
+        const rateAttr = hasRate ? String(rawRate) : '';
         const fiberAttr = item.fiberG !== null && item.fiberG !== undefined ? String(item.fiberG) : '';
         const metaParts = [];
-        if (item.fiberG !== null && item.fiberG !== undefined) {
-          metaParts.push(`${item.fiberG} g`);
+        if (hasRate) {
+          const numRate = Number(rawRate);
+          const displayRate = numRate > 0 && numRate < 0.1
+            ? Math.round(numRate * 100) / 100
+            : roundFiber(numRate);
+          metaParts.push(item.source === 'personal' ? `${displayRate} g/unit` : `${displayRate} g`);
         }
         if (item.source === 'personal') {
           metaParts.push('saved');
@@ -1660,13 +1762,31 @@
         const metaHtml = metaParts.length > 0
           ? `<span class="autocomplete-item-meta">${escapeHtml(metaParts.join(' · '))}</span>`
           : '';
-        return `<button type="button" class="autocomplete-item" role="option" data-meal="${escapeHtml(item.name)}" data-fiber="${escapeHtml(fiberAttr)}"><span class="autocomplete-item-name">${escapeHtml(item.name)}</span>${metaHtml}</button>`;
+        return `<button type="button" class="autocomplete-item" role="option" data-meal="${escapeHtml(item.name)}" data-fiber="${escapeHtml(fiberAttr)}" data-fiber-per-unit="${escapeHtml(rateAttr)}"><span class="autocomplete-item-name">${escapeHtml(item.name)}</span>${metaHtml}</button>`;
       })
       .join('');
     dropdownEl.hidden = false;
   }
 
-  function autoFillFiberFromFood(rawText, fiberInputEl, isManualOverride) {
+  function getFiberPageQuantity() {
+    if (!el.fiberQtyInput) return 1;
+    const val = Number(el.fiberQtyInput.value.trim());
+    if (!Number.isFinite(val) || val <= 0) return 1;
+    return val;
+  }
+
+  function recalculateFiberPageGrams() {
+    if (!el.fiberFoodInput || !el.fiberGramsInput) return;
+    const rawText = el.fiberFoodInput.value;
+    const parsed = parseLeadingFoodInput(rawText);
+    const lookupText = parsed.hasLeadingQty ? parsed.itemName : String(rawText || '').trim();
+    const qty = !state.fiberQtyManualOverride && parsed.hasLeadingQty
+      ? parsed.quantity
+      : getFiberPageQuantity();
+    autoFillFiberFromFood(lookupText, el.fiberGramsInput, state.fiberPageManualOverride, qty);
+  }
+
+  function autoFillFiberFromFood(rawText, fiberInputEl, isManualOverride, explicitQty) {
     if (!fiberInputEl || isManualOverride) return;
     const text = String(rawText || '').trim();
     if (!text) {
@@ -1674,8 +1794,18 @@
       return;
     }
     if (!globalThis.GLYCO_FIBER_DICT?.estimateFiberFromText) return;
-    const est = globalThis.GLYCO_FIBER_DICT.estimateFiberFromText(text, state.personalFiberDict);
-    fiberInputEl.value = est.fiberG !== null && est.fiberG !== undefined ? String(est.fiberG) : '';
+    let qty = explicitQty;
+    let lookupText = text;
+    if (!Number.isFinite(qty) || qty <= 0) {
+      const parsed = parseLeadingFoodInput(text);
+      qty = parsed.hasLeadingQty ? parsed.quantity : 1;
+      lookupText = parsed.hasLeadingQty ? parsed.itemName : text;
+    }
+    const est = globalThis.GLYCO_FIBER_DICT.estimateFiberFromText(lookupText, state.personalFiberDict);
+    const unitRate = est.fiberPerUnit ?? est.fiberG;
+    fiberInputEl.value = unitRate !== null && unitRate !== undefined
+      ? String(roundFiber(qty * unitRate))
+      : '';
   }
 
   function renderRecentExerciseChips() {
@@ -1790,9 +1920,15 @@
       };
       if (parsedFoodFiber !== null) {
         factors.food.fiberG = parsedFoodFiber;
-        learnPersonalFoodFiber(mealName, parsedFoodFiber);
+        const parsedMeal = parseLeadingFoodInput(mealName);
+        learnPersonalFoodFiber(
+          parsedMeal.hasLeadingQty ? parsedMeal.itemName : mealName,
+          parsedFoodFiber,
+          parsedMeal.hasLeadingQty ? parsedMeal.quantity : 1,
+        );
       }
-      recordMealHistory(mealName);
+      const parsedHist = parseLeadingFoodInput(mealName);
+      recordMealHistory(parsedHist.hasLeadingQty ? parsedHist.itemName : mealName);
     }
 
     if (state.activeFactors.bedtimeSnack) {
@@ -1808,11 +1944,17 @@
       if (parsedFoodFiber !== null) {
         factors.bedtimeSnack.fiberG = parsedFoodFiber;
         if (snackName) {
-          learnPersonalFoodFiber(snackName, parsedFoodFiber);
+          const parsedSnack = parseLeadingFoodInput(snackName);
+          learnPersonalFoodFiber(
+            parsedSnack.hasLeadingQty ? parsedSnack.itemName : snackName,
+            parsedFoodFiber,
+            parsedSnack.hasLeadingQty ? parsedSnack.quantity : 1,
+          );
         }
       }
       if (snackName) {
-        recordMealHistory(snackName);
+        const parsedHist = parseLeadingFoodInput(snackName);
+        recordMealHistory(parsedHist.hasLeadingQty ? parsedHist.itemName : snackName);
       }
     }
 
@@ -2905,10 +3047,12 @@
   function resetFiberForm() {
     if (!el.fiberForm) return;
     el.fiberEditingId.value = '';
+    if (el.fiberQtyInput) el.fiberQtyInput.value = '1';
     el.fiberFoodInput.value = '';
     el.fiberGramsInput.value = '';
     if (el.fiberAutocomplete) el.fiberAutocomplete.hidden = true;
     state.fiberPageManualOverride = false;
+    state.fiberQtyManualOverride = false;
     setFiberTimestampToNow();
     el.fiberSaveBtn.textContent = 'Log Fiber';
     el.fiberCancelEditBtn.hidden = true;
@@ -2919,8 +3063,34 @@
     e.preventDefault();
     showFiberFormError('');
 
-    const foodName = el.fiberFoodInput.value.trim();
-    if (!foodName) {
+    const rawFoodInput = el.fiberFoodInput.value.replace(/\s+/g, ' ').trim();
+    if (!rawFoodInput) {
+      showFiberFormError('Enter a food or meal name.');
+      return;
+    }
+
+    const rawQtyStr = el.fiberQtyInput ? el.fiberQtyInput.value.trim() : '1';
+    const parsedInputQty = rawQtyStr === '' ? NaN : Number(rawQtyStr);
+    const parsedFood = parseLeadingFoodInput(rawFoodInput);
+
+    let quantity = parsedInputQty;
+    let itemName = rawFoodInput;
+    if (
+      parsedFood.hasLeadingQty &&
+      (!state.fiberQtyManualOverride ||
+        (Number.isFinite(parsedInputQty) && parsedInputQty === parsedFood.quantity))
+    ) {
+      quantity = parsedFood.quantity;
+      itemName = parsedFood.itemName;
+    }
+
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000) {
+      showFiberFormError('Enter a valid quantity greater than 0.');
+      return;
+    }
+    quantity = Math.round(quantity * 1000) / 1000;
+    itemName = itemName.replace(/\s+/g, ' ').trim();
+    if (!itemName) {
       showFiberFormError('Enter a food or meal name.');
       return;
     }
@@ -2939,11 +3109,13 @@
       return;
     }
 
+    const foodName = formatFiberDisplayName(quantity, itemName);
+
     const editingId = el.fiberEditingId.value.trim();
     if (editingId) {
       state.fiberEntries = state.fiberEntries.map((item) =>
         item.id === editingId
-          ? { ...item, timestamp: ts, foodName, fiberG }
+          ? { ...item, timestamp: ts, quantity, itemName, foodName, fiberG }
           : item,
       );
       showToast('Fiber entry updated.', false);
@@ -2951,14 +3123,16 @@
       state.fiberEntries.unshift({
         id: `fib-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         timestamp: ts,
+        quantity,
+        itemName,
         foodName,
         fiberG,
       });
       showToast('Fiber logged.', false);
     }
 
-    learnPersonalFoodFiber(foodName, fiberG);
-    recordMealHistory(foodName);
+    learnPersonalFoodFiber(itemName, fiberG, quantity);
+    recordMealHistory(itemName);
     saveFiberEntries();
     resetFiberForm();
     renderAll();
@@ -2966,13 +3140,27 @@
   }
 
   function startEditFiberEntry(id) {
-    const item = state.fiberEntries.find((f) => f.id === id);
-    if (!item || !el.fiberForm) return;
+    const rawItem = state.fiberEntries.find((f) => f.id === id);
+    if (!rawItem || !el.fiberForm) return;
+    const item = normalizeFiberEntry(rawItem);
     el.fiberEditingId.value = item.id;
-    el.fiberFoodInput.value = item.foodName;
+    if (el.fiberQtyInput) el.fiberQtyInput.value = String(item.quantity);
+    el.fiberFoodInput.value = item.itemName;
     el.fiberGramsInput.value = String(item.fiberG);
     el.fiberTimestampInput.value = toLocalDateTimeInput(new Date(item.timestamp));
-    state.fiberPageManualOverride = true;
+    state.fiberQtyManualOverride = true;
+
+    const est = globalThis.GLYCO_FIBER_DICT?.estimateFiberFromText?.(
+      item.itemName,
+      state.personalFiberDict,
+    );
+    const estUnitRate = est?.fiberPerUnit ?? est?.fiberG;
+    const matchesComputed =
+      estUnitRate !== null &&
+      estUnitRate !== undefined &&
+      Math.abs(roundFiber(item.quantity * estUnitRate) - item.fiberG) <= 0.05;
+    state.fiberPageManualOverride = !matchesComputed;
+
     el.fiberSaveBtn.textContent = 'Update Fiber';
     el.fiberCancelEditBtn.hidden = false;
     showFiberFormError('');
@@ -3044,11 +3232,14 @@
   function getUnifiedFiberItems() {
     const items = [];
 
-    state.fiberEntries.forEach((f) => {
+    state.fiberEntries.forEach((rawF) => {
+      const f = normalizeFiberEntry(rawF);
       items.push({
         id: f.id,
         sourceType: 'standalone',
         timestamp: f.timestamp,
+        quantity: f.quantity,
+        itemName: f.itemName,
         foodName: f.foodName,
         fiberG: roundFiber(f.fiberG),
         sourceLabel: '',
@@ -3343,7 +3534,7 @@
         // Merge standalone fiber entries if included
         let importedFiberCount = 0;
         if (!Array.isArray(parsed) && Array.isArray(parsed?.fiberEntries)) {
-          const validFiber = parsed.fiberEntries.filter(isValidFiberEntry);
+          const validFiber = parsed.fiberEntries.filter(isValidFiberEntry).map(normalizeFiberEntry);
           const fiberMap = new Map(state.fiberEntries.map((item) => [item.id, item]));
           validFiber.forEach((item) => fiberMap.set(item.id, item));
           state.fiberEntries = Array.from(fiberMap.values()).sort((a, b) => b.timestamp - a.timestamp);
@@ -3365,16 +3556,18 @@
         if (!Array.isArray(parsed) && parsed?.personalFiberDict && typeof parsed.personalFiberDict === 'object') {
           Object.keys(parsed.personalFiberDict).forEach((k) => {
             const item = parsed.personalFiberDict[k];
-            const name = String(item?.name || k).trim();
-            const fiberG = Number(item?.fiberG);
+            const name = String(item?.name || k).replace(/\s+/g, ' ').trim();
+            const rawPerUnit = Number(item?.fiberPerUnit ?? item?.fiberG);
             const normKey = normalizeFoodLookupKey(name);
-            if (normKey && Number.isFinite(fiberG) && fiberG >= 0 && fiberG <= 200) {
+            if (normKey && Number.isFinite(rawPerUnit) && rawPerUnit >= 0 && rawPerUnit <= 200) {
               const incomingTs = Number(item?.updatedAt) || Date.now();
               const existing = state.personalFiberDict[normKey];
               if (!existing || incomingTs >= (existing.updatedAt || 0)) {
+                const fiberPerUnit = roundUnitRate(rawPerUnit);
                 state.personalFiberDict[normKey] = {
                   name,
-                  fiberG: roundFiber(fiberG),
+                  fiberPerUnit,
+                  fiberG: roundFiber(fiberPerUnit),
                   updatedAt: incomingTs,
                 };
               }

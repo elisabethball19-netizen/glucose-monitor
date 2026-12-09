@@ -147,6 +147,38 @@
     return Math.round(val * 10) / 10;
   }
 
+  function roundUnitRate(val) {
+    return Math.round(val * 10000) / 10000;
+  }
+
+  function parseLeadingFoodQuantity(rawText) {
+    const raw = String(rawText || '').trim();
+    if (!raw) {
+      return { hasLeadingQty: false, quantity: 1, itemName: '' };
+    }
+    const m = raw.match(/^(?:(\d+(?:\.\d+)?)|(\d+)\s*\/\s*(\d+))\s*(?:[×x]\s+|\s+)(.+?)$/i);
+    if (!m) {
+      return { hasLeadingQty: false, quantity: 1, itemName: raw.replace(/\s+/g, ' ').trim() };
+    }
+    let qty = NaN;
+    if (m[1] !== undefined) {
+      qty = Number(m[1]);
+    } else if (m[2] !== undefined && m[3] !== undefined) {
+      const num = Number(m[2]);
+      const den = Number(m[3]);
+      if (den > 0) qty = num / den;
+    }
+    const rest = String(m[4] || '').replace(/\s+/g, ' ').trim();
+    if (!Number.isFinite(qty) || qty <= 0 || qty > 1000 || !rest) {
+      return { hasLeadingQty: false, quantity: 1, itemName: raw.replace(/\s+/g, ' ').trim() };
+    }
+    return {
+      hasLeadingQty: true,
+      quantity: Math.round(qty * 1000) / 1000,
+      itemName: rest,
+    };
+  }
+
   function getPersonalEntries(personalDict) {
     if (!personalDict || typeof personalDict !== 'object') return [];
     const list = [];
@@ -154,12 +186,14 @@
       const item = personalDict[key];
       if (!item || typeof item !== 'object') return;
       const name = String(item.name || key).trim();
-      const fiberG = Number(item.fiberG);
-      if (!name || !Number.isFinite(fiberG) || fiberG < 0) return;
+      const rawPerUnit = Number(item.fiberPerUnit ?? item.fiberG);
+      if (!name || !Number.isFinite(rawPerUnit) || rawPerUnit < 0) return;
+      const fiberPerUnit = roundUnitRate(rawPerUnit);
       list.push({
         key: normalizeFoodKey(name),
         name,
-        fiberG: roundFiber(fiberG),
+        fiberPerUnit,
+        fiberG: roundFiber(fiberPerUnit),
         source: 'personal',
         updatedAt: Number(item.updatedAt) || 0,
       });
@@ -170,7 +204,7 @@
   function estimateFiberFromText(rawText, personalDict) {
     const clean = normalizeFoodKey(rawText);
     if (!clean) {
-      return { fiberG: null, mode: 'empty', matches: [] };
+      return { fiberG: null, fiberPerUnit: null, mode: 'empty', matches: [] };
     }
 
     const personalList = getPersonalEntries(personalDict);
@@ -180,27 +214,39 @@
     if (exactPersonal) {
       return {
         fiberG: exactPersonal.fiberG,
+        fiberPerUnit: exactPersonal.fiberPerUnit,
         mode: 'personal-exact',
-        matches: [{ name: exactPersonal.name, fiberG: exactPersonal.fiberG, source: 'personal' }],
+        matches: [
+          {
+            name: exactPersonal.name,
+            fiberG: exactPersonal.fiberG,
+            fiberPerUnit: exactPersonal.fiberPerUnit,
+            source: 'personal',
+          },
+        ],
       };
     }
 
-    // 2. Exact built-in dictionary name or alias match
+    // 2. Exact built-in dictionary name or alias match (default 1 standard serving)
     for (let i = 0; i < COMMON_FIBER_FOODS.length; i += 1) {
       const item = COMMON_FIBER_FOODS[i];
       if (normalizeFoodKey(item.name) === clean) {
+        const rate = roundUnitRate(item.fiberG);
         return {
-          fiberG: roundFiber(item.fiberG),
+          fiberG: roundFiber(rate),
+          fiberPerUnit: rate,
           mode: 'dict-exact',
-          matches: [{ name: item.name, fiberG: roundFiber(item.fiberG), source: 'dictionary' }],
+          matches: [{ name: item.name, fiberG: roundFiber(rate), fiberPerUnit: rate, source: 'dictionary' }],
         };
       }
       for (let j = 0; j < item.aliases.length; j += 1) {
         if (normalizeFoodKey(item.aliases[j]) === clean) {
+          const rate = roundUnitRate(item.fiberG);
           return {
-            fiberG: roundFiber(item.fiberG),
+            fiberG: roundFiber(rate),
+            fiberPerUnit: rate,
             mode: 'dict-exact',
-            matches: [{ name: item.name, fiberG: roundFiber(item.fiberG), source: 'dictionary' }],
+            matches: [{ name: item.name, fiberG: roundFiber(rate), fiberPerUnit: rate, source: 'dictionary' }],
           };
         }
       }
@@ -213,6 +259,7 @@
         phraseCandidates.push({
           phrase: p.key,
           name: p.name,
+          fiberPerUnit: p.fiberPerUnit,
           fiberG: p.fiberG,
           source: 'personal',
           priority: 2,
@@ -227,6 +274,7 @@
           phraseCandidates.push({
             phrase: normAlias,
             name: item.name,
+            fiberPerUnit: roundUnitRate(item.fiberG),
             fiberG: roundFiber(item.fiberG),
             source: 'dictionary',
             priority: 1,
@@ -267,6 +315,7 @@
           matchedNames.add(`${cand.source}:${cand.name}`);
           matches.push({
             name: cand.name,
+            fiberPerUnit: cand.fiberPerUnit,
             fiberG: cand.fiberG,
             source: cand.source,
           });
@@ -275,19 +324,22 @@
     });
 
     if (matches.length === 0) {
-      return { fiberG: null, mode: 'none', matches: [] };
+      return { fiberG: null, fiberPerUnit: null, mode: 'none', matches: [] };
     }
 
-    const total = roundFiber(matches.reduce((sum, m) => sum + m.fiberG, 0));
+    const totalRate = roundUnitRate(matches.reduce((sum, m) => sum + m.fiberPerUnit, 0));
     return {
-      fiberG: total,
+      fiberG: roundFiber(totalRate),
+      fiberPerUnit: totalRate,
       mode: matches.length > 1 ? 'multi' : 'single',
       matches,
     };
   }
 
   function getFoodSuggestions(query, personalDict, mealHistory, limit = 8) {
-    const q = normalizeFoodKey(query);
+    const parsedQuery = parseLeadingFoodQuantity(query);
+    const effectiveQuery = parsedQuery.hasLeadingQty ? parsedQuery.itemName : query;
+    const q = normalizeFoodKey(effectiveQuery);
     const results = [];
     const seenKeys = new Set();
 
@@ -299,6 +351,7 @@
           results.push({
             name: item.name,
             fiberG: item.fiberG,
+            fiberPerUnit: item.fiberPerUnit,
             source: 'personal',
           });
         }
@@ -315,6 +368,7 @@
           results.push({
             name: mealName,
             fiberG: est.fiberG,
+            fiberPerUnit: est.fiberPerUnit,
             source: 'history',
           });
         }
@@ -331,9 +385,11 @@
           return;
         }
         seenKeys.add(key);
+        const rate = roundUnitRate(item.fiberG);
         results.push({
           name: item.name,
-          fiberG: roundFiber(item.fiberG),
+          fiberG: roundFiber(rate),
+          fiberPerUnit: rate,
           source: 'dictionary',
         });
       }
@@ -345,6 +401,8 @@
   const api = {
     COMMON_FIBER_FOODS,
     normalizeFoodKey,
+    parseLeadingFoodQuantity,
+    roundFiber,
     estimateFiberFromText,
     getFoodSuggestions,
   };

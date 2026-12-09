@@ -1356,21 +1356,50 @@ select:focus-visible {
 
 .fiber-form-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   gap: 10px;
   align-items: end;
 }
 
-@media (min-width: 768px) {
-  .fiber-form-grid {
-    grid-template-columns: minmax(0, 1.8fr) 115px minmax(185px, 1fr) auto;
-  }
+.fiber-qty-field {
+  grid-column: 1;
+}
+
+.fiber-food-field {
+  grid-column: 2;
+}
+
+.fiber-grams-field {
+  grid-column: 1;
+}
+
+.fiber-time-field {
+  grid-column: 2;
 }
 
 .fiber-submit-actions {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.fiber-grams-field .input-with-unit .text-input {
+  padding-right: 28px;
+}
+
+@media (min-width: 768px) {
+  .fiber-form-grid {
+    grid-template-columns: 74px minmax(0, 1.7fr) 104px minmax(175px, 1fr) auto;
+  }
+
+  .fiber-qty-field,
+  .fiber-food-field,
+  .fiber-grams-field,
+  .fiber-time-field,
+  .fiber-submit-actions {
+    grid-column: auto;
+  }
 }
 
 .fiber-save-btn {

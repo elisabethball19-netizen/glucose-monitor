@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=20" />
+    <link rel="stylesheet" href="./styles.css?v=21" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -513,6 +513,21 @@
         <form id="fiber-form" class="quick-log-row fiber-form fiber-quick-log" novalidate>
           <input type="hidden" id="fiber-editing-id" value="" />
           <div class="fiber-form-grid">
+            <div class="field-group fiber-qty-field">
+              <label for="fiber-qty-input" class="field-label">Qty</label>
+              <input
+                id="fiber-qty-input"
+                type="number"
+                inputmode="decimal"
+                min="0.01"
+                max="1000"
+                step="any"
+                value="1"
+                class="text-input mono-input"
+                aria-label="Quantity"
+              />
+            </div>
+
             <div class="field-group fiber-food-field">
               <label for="fiber-food-input" class="field-label">Food or Meal</label>
               <div class="autocomplete-wrap">
@@ -521,7 +536,7 @@
                   type="text"
                   maxlength="100"
                   autocomplete="off"
-                  placeholder="e.g. Oatmeal with berries and chia"
+                  placeholder="e.g. Oatmeal or 10 raspberries"
                   class="text-input"
                   aria-autocomplete="list"
                   aria-controls="fiber-autocomplete"
@@ -687,7 +702,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=20" defer></script>
-    <script src="./app.js?v=20" defer></script>
+    <script src="./fiber-dictionary.js?v=21" defer></script>
+    <script src="./app.js?v=21" defer></script>
   </body>
 </html>
