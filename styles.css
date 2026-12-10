@@ -1356,25 +1356,29 @@ select:focus-visible {
 
 .fiber-form-grid {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 10px;
   align-items: end;
 }
 
 .fiber-qty-field {
-  grid-column: 1;
+  grid-column: span 4;
+}
+
+.fiber-unit-field {
+  grid-column: span 8;
 }
 
 .fiber-food-field {
-  grid-column: 2;
+  grid-column: span 12;
 }
 
 .fiber-grams-field {
-  grid-column: 1;
+  grid-column: span 4;
 }
 
 .fiber-time-field {
-  grid-column: 2;
+  grid-column: span 8;
 }
 
 .fiber-submit-actions {
@@ -1384,16 +1388,49 @@ select:focus-visible {
   gap: 8px;
 }
 
+.fiber-unit-select {
+  width: 100%;
+  min-height: 44px;
+  font-size: 0.875rem;
+}
+
 .fiber-grams-field .input-with-unit .text-input {
   padding-right: 28px;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 600px) and (max-width: 899px) {
+  .fiber-qty-field {
+    grid-column: span 2;
+  }
+
+  .fiber-unit-field {
+    grid-column: span 3;
+  }
+
+  .fiber-food-field {
+    grid-column: span 7;
+  }
+
+  .fiber-grams-field {
+    grid-column: span 3;
+  }
+
+  .fiber-time-field {
+    grid-column: span 6;
+  }
+
+  .fiber-submit-actions {
+    grid-column: span 3;
+  }
+}
+
+@media (min-width: 900px) {
   .fiber-form-grid {
-    grid-template-columns: 74px minmax(0, 1.7fr) 104px minmax(175px, 1fr) auto;
+    grid-template-columns: 66px 98px minmax(0, 1.5fr) 92px minmax(168px, 1fr) auto;
   }
 
   .fiber-qty-field,
+  .fiber-unit-field,
   .fiber-food-field,
   .fiber-grams-field,
   .fiber-time-field,
@@ -1408,7 +1445,7 @@ select:focus-visible {
   flex: 1;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   .fiber-save-btn {
     flex: 0 0 auto;
   }

@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=21" />
+    <link rel="stylesheet" href="./styles.css?v=22" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -528,6 +528,18 @@
               />
             </div>
 
+            <div class="field-group fiber-unit-field">
+              <label for="fiber-unit-select" class="field-label">Unit</label>
+              <select id="fiber-unit-select" class="select-input fiber-unit-select" aria-label="Measurement unit">
+                <option value="serving">serving</option>
+                <option value="cup">cup</option>
+                <option value="oz">oz</option>
+                <option value="g">g</option>
+                <option value="tbsp">tbsp</option>
+                <option value="piece">piece</option>
+              </select>
+            </div>
+
             <div class="field-group fiber-food-field">
               <label for="fiber-food-input" class="field-label">Food or Meal</label>
               <div class="autocomplete-wrap">
@@ -536,7 +548,7 @@
                   type="text"
                   maxlength="100"
                   autocomplete="off"
-                  placeholder="e.g. Oatmeal or 10 raspberries"
+                  placeholder="e.g. Oatmeal or 1.5 cups lentils"
                   class="text-input"
                   aria-autocomplete="list"
                   aria-controls="fiber-autocomplete"
@@ -702,7 +714,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=21" defer></script>
-    <script src="./app.js?v=21" defer></script>
+    <script src="./fiber-dictionary.js?v=22" defer></script>
+    <script src="./app.js?v=22" defer></script>
   </body>
 </html>
