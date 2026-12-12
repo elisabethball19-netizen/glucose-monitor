@@ -17,6 +17,7 @@
     'After Exercise',
     'Fasting',
     'Before Bed',
+    'Meal',
     'Bedtime Snack',
     'Medication',
   ];
@@ -74,9 +75,19 @@
       linkedFactor: 'otcMeds',
       formatTiming: (v) => (v === 0 ? 'right after med' : `${formatOffset(v)} after med`),
     },
+    Meal: {
+      title: 'Meal Notes',
+      hasEventTime: true,
+      eventTimeLabel: 'When was the meal eaten?',
+      standaloneMeal: true,
+      linkedFactor: 'food',
+      foodLabel: 'What did you eat?',
+      foodPlaceholder: 'e.g. Oatmeal, salmon bowl, 1.5 cups lentils',
+    },
     'Bedtime Snack': {
       title: 'Bedtime Snack Notes',
-      hasSnackTime: true,
+      hasEventTime: true,
+      eventTimeLabel: 'When was the snack eaten?',
       linkedFactor: 'bedtimeSnack',
       foodLabel: 'Type of snack (optional)',
       foodPlaceholder: 'e.g. Apple & almond butter (type for past meals)',
@@ -134,6 +145,7 @@
     selectedStates: [],
     autoOpenedFactor: null,
     timingManualOverride: false,
+    eventTimeManualOverride: false,
     logFiberManualOverride: false,
     fiberPageManualOverride: false,
     fiberQtyManualOverride: false,
@@ -186,6 +198,7 @@
     entryForm: document.getElementById('entry-form'),
     editingId: document.getElementById('editing-id'),
     saveEntryBtn: document.getElementById('save-entry-btn'),
+    quickGlucoseRow: document.getElementById('quick-glucose-row'),
     glucoseInput: document.getElementById('glucose-input'),
     timestampInput: document.getElementById('timestamp-input'),
     setNowBtn: document.getElementById('set-now-btn'),
@@ -208,6 +221,7 @@
     contextNoteLabel: document.getElementById('context-note-label'),
     contextNoteInput: document.getElementById('context-note-input'),
     bedtimeSnackTimeWrap: document.getElementById('bedtime-snack-time-wrap'),
+    eventTimeLabel: document.getElementById('event-time-label'),
     bedtimeSnackTime: document.getElementById('bedtime-snack-time'),
     factorDetails: document.getElementById('factor-details'),
     detailFood: document.getElementById('detail-food'),
@@ -1072,6 +1086,15 @@
       state.timingManualOverride = true;
     });
 
+    if (el.bedtimeSnackTime) {
+      el.bedtimeSnackTime.addEventListener('input', () => {
+        state.eventTimeManualOverride = true;
+      });
+      el.bedtimeSnackTime.addEventListener('change', () => {
+        state.eventTimeManualOverride = true;
+      });
+    }
+
     el.contextTimingPresets.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-timing-val]');
       if (!btn) return;
@@ -1151,6 +1174,8 @@
       const effectiveUnit = parsedTyped.hasLeadingUnit && parsedTyped.unit ? parsedTyped.unit : pickedUnit;
       const pickedRate = Number(item.dataset.fiberPerUnit ?? item.dataset.fiber);
       if (parsedTyped.hasLeadingQty && effectiveUnit) {
+        el.foodNote.value = `${formatFiberQty(qty)} ${formatFiberUnitLabel(qty, effectiveUnit)} ${pickedItemName}`;
+      } else if (effectiveUnit && effectiveUnit !== 'serving') {
         el.foodNote.value = `${formatFiberQty(qty)} ${formatFiberUnitLabel(qty, effectiveUnit)} ${pickedItemName}`;
       } else {
         el.foodNote.value = qty !== 1 ? `${formatFiberQty(qty)} ${pickedItemName}` : pickedName;
@@ -1425,6 +1450,19 @@
     return snackTs;
   }
 
+  function resolveMealTimestamp(entryTs, timeStr) {
+    if (!timeStr || !/^\d{2}:\d{2}$/.test(timeStr)) return entryTs;
+    const [hh, mm] = timeStr.split(':').map(Number);
+    const d = new Date(entryTs);
+    d.setHours(hh, mm, 0, 0);
+    let mealTs = d.getTime();
+    // Roll back one day only for clear evening-before-midnight entries logged past midnight
+    if (mealTs - entryTs > 6 * 60 * 60 * 1000) {
+      mealTs -= 24 * 60 * 60 * 1000;
+    }
+    return mealTs;
+  }
+
   function formatTimeDisplay(hhmm) {
     if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return hhmm || '';
     const [hh, mm] = hhmm.split(':').map(Number);
@@ -1491,6 +1529,8 @@
       } else {
         candidates.push(entry.timestamp);
       }
+    } else if (normalizeContextName(entry?.context) === 'Meal') {
+      candidates.push(entry.timestamp);
     }
     if (candidates.length === 0) return null;
     return Math.max(...candidates);
@@ -1515,7 +1555,7 @@
       } else {
         candidates.push(entry.timestamp);
       }
-    } else if (ctx === 'Before Meal') {
+    } else if (ctx === 'Before Meal' || ctx === 'Meal') {
       candidates.push(entry.timestamp);
     }
     if (candidates.length === 0) return null;
@@ -1652,9 +1692,15 @@
   }
 
   function syncAutoContextTiming() {
-    if (!state.selectedContext || state.timingManualOverride) return;
+    if (!state.selectedContext) return;
     const schema = getContextSchema(state.selectedContext);
-    if (!schema || !schema.timingLabel) return;
+    if (!schema) return;
+    if (schema.hasEventTime && !state.eventTimeManualOverride && el.bedtimeSnackTime) {
+      const baseTs = new Date(el.timestampInput.value).getTime();
+      const baseDate = Number.isFinite(baseTs) ? new Date(baseTs) : new Date();
+      el.bedtimeSnackTime.value = toTimeInput(baseDate);
+    }
+    if (!schema.timingLabel || state.timingManualOverride) return;
     const autoVal = computeContextAutoTiming(state.selectedContext);
     el.contextTimingInput.value =
       autoVal !== null
@@ -1662,6 +1708,22 @@
         : schema.defaultTiming !== undefined
           ? String(schema.defaultTiming)
           : '';
+  }
+
+  function syncStandaloneMealModeUI() {
+    const schema = getContextSchema(state.selectedContext);
+    const isStandaloneMeal = Boolean(schema?.standaloneMeal);
+    const isEditing = Boolean(el.editingId?.value?.trim());
+    if (el.quickGlucoseRow) {
+      el.quickGlucoseRow.hidden = isStandaloneMeal;
+    }
+    document.querySelectorAll('.js-save-entry-btn').forEach((b) => {
+      if (isStandaloneMeal) {
+        b.textContent = isEditing ? 'Update Meal' : 'Log Meal';
+      } else {
+        b.textContent = isEditing ? 'Update Entry' : 'Save Entry';
+      }
+    });
   }
 
   function selectContext(nextCtx, autoLinkFactor) {
@@ -1672,6 +1734,7 @@
 
     state.selectedContext = nextCtx;
     state.timingManualOverride = false;
+    state.eventTimeManualOverride = false;
     state.logFiberManualOverride = false;
     const schema = getContextSchema(nextCtx);
 
@@ -1687,7 +1750,7 @@
       } else {
         el.contextTimingInput.value = '';
       }
-      if (schema.hasSnackTime) {
+      if (schema.hasEventTime) {
         const baseTs = new Date(el.timestampInput.value).getTime();
         const baseDate = Number.isFinite(baseTs) ? new Date(baseTs) : new Date();
         el.bedtimeSnackTime.value = toTimeInput(baseDate);
@@ -1711,6 +1774,7 @@
       }
     }
 
+    showFormError('');
     syncContextPillsUI();
     syncFactorUI();
   }
@@ -1730,6 +1794,7 @@
     if (hasSelection && !el.addFactorPanel.hidden) {
       closeAddFactorPanel();
     }
+    syncStandaloneMealModeUI();
     syncContextFollowupUI();
   }
 
@@ -1737,9 +1802,9 @@
     const schema = getContextSchema(state.selectedContext);
     const hasTiming = Boolean(schema && schema.timingLabel);
     const hasNote = Boolean(schema && schema.notePlaceholder);
-    const hasSnackTime = Boolean(schema && schema.hasSnackTime);
+    const hasEventTime = Boolean(schema && schema.hasEventTime);
 
-    if (!schema || (!hasTiming && !hasNote && !hasSnackTime)) {
+    if (!schema || (!hasTiming && !hasNote && !hasEventTime)) {
       el.contextFollowup.hidden = true;
       el.bedtimeSnackTimeWrap.hidden = true;
       el.exerciseNote.placeholder = 'Activity completed (optional, e.g. Walk)';
@@ -1766,7 +1831,10 @@
       el.contextTimingPresets.innerHTML = '';
     }
 
-    el.bedtimeSnackTimeWrap.hidden = !hasSnackTime;
+    el.bedtimeSnackTimeWrap.hidden = !hasEventTime;
+    if (hasEventTime && el.eventTimeLabel) {
+      el.eventTimeLabel.textContent = schema.eventTimeLabel || 'When was this eaten?';
+    }
 
     if (hasNote) {
       el.contextNoteWrap.hidden = false;
@@ -1982,7 +2050,9 @@
     e.preventDefault();
     showFormError('');
 
-    const rawGlucose = el.glucoseInput.value.trim();
+    const schema = getContextSchema(state.selectedContext);
+    const isStandaloneMeal = Boolean(schema?.standaloneMeal);
+    const rawGlucose = isStandaloneMeal ? '' : el.glucoseInput.value.trim();
     let glucoseMgDl = null;
     if (rawGlucose !== '') {
       const parsed = Number(rawGlucose);
@@ -2001,7 +2071,6 @@
 
     let contextDetails = null;
     let offsetMinutes = null;
-    const schema = getContextSchema(state.selectedContext);
     if (schema) {
       const hasTiming = Boolean(schema.timingLabel);
       let timingValue = null;
@@ -2050,28 +2119,40 @@
     }
 
     const factors = {};
+    let entryTimestamp = ts;
     if (state.activeFactors.food) {
-      const mealName = el.foodNote.value.trim() || 'Meal / snack logged';
-      const foodOccurredAt =
-        schema?.linkedFactor === 'food' && offsetMinutes !== null
-          ? ts - offsetMinutes * 60000
-          : ts;
+      const rawFoodNote = el.foodNote.value.trim();
+      const mealName = rawFoodNote || (isStandaloneMeal ? 'Meal logged' : 'Meal / snack logged');
+      let foodOccurredAt = ts;
+      let foodTime = null;
+      if (isStandaloneMeal) {
+        foodTime = el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
+        foodOccurredAt = resolveMealTimestamp(ts, foodTime);
+        entryTimestamp = foodOccurredAt;
+      } else if (schema?.linkedFactor === 'food' && offsetMinutes !== null) {
+        foodOccurredAt = ts - offsetMinutes * 60000;
+      }
       factors.food = {
         note: mealName,
         occurredAt: foodOccurredAt,
+        ...(foodTime ? { time: foodTime } : {}),
       };
       if (parsedFoodFiber !== null) {
         factors.food.fiberG = parsedFoodFiber;
-        const parsedMeal = parseLeadingFoodInput(mealName);
-        learnPersonalFoodFiber(
-          parsedMeal.hasLeadingQty ? parsedMeal.itemName : mealName,
-          parsedFoodFiber,
-          parsedMeal.hasLeadingQty ? parsedMeal.quantity : 1,
-          parsedMeal.hasLeadingUnit && parsedMeal.unit ? parsedMeal.unit : 'serving',
-        );
+        if (rawFoodNote) {
+          const parsedMeal = parseLeadingFoodInput(mealName);
+          learnPersonalFoodFiber(
+            parsedMeal.hasLeadingQty ? parsedMeal.itemName : mealName,
+            parsedFoodFiber,
+            parsedMeal.hasLeadingQty ? parsedMeal.quantity : 1,
+            parsedMeal.hasLeadingUnit && parsedMeal.unit ? parsedMeal.unit : 'serving',
+          );
+        }
       }
-      const parsedHist = parseLeadingFoodInput(mealName);
-      recordMealHistory(parsedHist.hasLeadingQty ? parsedHist.itemName : mealName);
+      if (rawFoodNote) {
+        const parsedHist = parseLeadingFoodInput(mealName);
+        recordMealHistory(parsedHist.hasLeadingQty ? parsedHist.itemName : mealName);
+      }
     }
 
     if (state.activeFactors.bedtimeSnack) {
@@ -2161,7 +2242,7 @@
         item.id === editingId
           ? {
               ...item,
-              timestamp: ts,
+              timestamp: entryTimestamp,
               glucoseMgDl,
               context: state.selectedContext,
               contextDetails,
@@ -2170,11 +2251,11 @@
             }
           : item,
       );
-      showToast('Entry updated.', false);
+      showToast(isStandaloneMeal ? 'Meal updated.' : 'Entry updated.', false);
     } else {
       const newEntry = {
         id: `gt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        timestamp: ts,
+        timestamp: entryTimestamp,
         glucoseMgDl,
         context: state.selectedContext,
         contextDetails,
@@ -2182,12 +2263,13 @@
         states,
       };
       state.entries.unshift(newEntry);
-      showToast('Entry saved locally.', false);
+      showToast(isStandaloneMeal ? 'Meal logged.' : 'Entry saved locally.', false);
     }
 
     saveEntries();
     resetForm();
     renderAll();
+    syncAutoContextTiming();
   }
 
   function resetForm() {
@@ -2198,6 +2280,7 @@
     state.selectedStates = [];
     state.autoOpenedFactor = null;
     state.timingManualOverride = false;
+    state.eventTimeManualOverride = false;
     state.logFiberManualOverride = false;
     el.contextTimingInput.value = '';
     el.contextNoteInput.value = '';
@@ -2253,7 +2336,7 @@
     if (!normalizedCtx) {
       if (f.bedtimeSnack) normalizedCtx = 'Bedtime Snack';
       else if (f.exercise) normalizedCtx = 'After Exercise';
-      else if (f.food) normalizedCtx = 'After Meal';
+      else if (f.food) normalizedCtx = typeof entry.glucoseMgDl === 'number' ? 'After Meal' : 'Meal';
       else if (f.otcMeds) normalizedCtx = 'Medication';
     }
     state.selectedContext = normalizedCtx;
@@ -2297,7 +2380,7 @@
 
     el.foodNote.value = f.bedtimeSnack
       ? (f.bedtimeSnack.note === 'Bedtime snack' ? '' : f.bedtimeSnack.note || '')
-      : f.food?.note || '';
+      : (f.food?.note === 'Meal logged' ? '' : f.food?.note || '');
     const existingFiber = f.bedtimeSnack?.fiberG ?? f.food?.fiberG;
     if (el.foodFiberInput) {
       el.foodFiberInput.value =
@@ -2307,7 +2390,17 @@
     }
     state.logFiberManualOverride =
       typeof existingFiber === 'number' && Number.isFinite(existingFiber);
-    el.bedtimeSnackTime.value = f.bedtimeSnack?.time || (state.activeFactors.bedtimeSnack ? toTimeInput(new Date(entry.timestamp)) : '');
+    if (state.activeFactors.bedtimeSnack) {
+      el.bedtimeSnackTime.value = f.bedtimeSnack?.time || toTimeInput(new Date(entry.timestamp));
+      state.eventTimeManualOverride = true;
+    } else if (editSchema?.standaloneMeal) {
+      const mealTs = getFactorOccurredAt(entry, 'food') ?? entry.timestamp;
+      el.bedtimeSnackTime.value = f.food?.time || toTimeInput(new Date(mealTs));
+      state.eventTimeManualOverride = true;
+    } else {
+      el.bedtimeSnackTime.value = '';
+      state.eventTimeManualOverride = false;
+    }
 
     state.exerciseType = normalizeExerciseType(f.exercise?.type);
     state.exerciseIntensity = normalizeExerciseIntensity(f.exercise?.intensity);
@@ -2318,9 +2411,6 @@
     el.otherNote.value = f.other?.note || '';
 
     el.saveEntryBtn.textContent = 'Update';
-    document.querySelectorAll('.js-save-entry-btn').forEach((b) => {
-      b.textContent = 'Update Entry';
-    });
     showFormError('');
     syncContextPillsUI();
 
@@ -2894,7 +2984,8 @@
         typeof f.food.fiberG === 'number' && (f.food.fiberG > 0 || entry.isStandaloneFiber)
           ? ` · ${roundFiber(f.food.fiberG)} g fiber`
           : '';
-      return { label: 'Food', detail: `${f.food.note}${fiberSuffix}` };
+      const isMealOnly = normalizeContextName(entry.context) === 'Meal' && typeof entry.glucoseMgDl !== 'number';
+      return { label: isMealOnly ? 'Meal' : 'Food', detail: `${f.food.note}${fiberSuffix}` };
     }
     if (factorKey === 'bedtimeSnack' && f.bedtimeSnack) {
       const noteText =
@@ -2981,15 +3072,19 @@
 
     const timeStr = formatEventDateTime(entry.timestamp);
 
+    const isStandaloneMealEntry =
+      normalizeContextName(entry.context) === 'Meal' && typeof entry.glucoseMgDl !== 'number';
     const glucoseHtml =
       typeof entry.glucoseMgDl === 'number'
         ? (() => {
             const st = getGlucoseStatus(entry.glucoseMgDl, entry.context);
             return `<strong class="tabular">${entry.glucoseMgDl} mg/dL</strong> <span class="${st.cls}">${st.glyph} ${st.label}</span> <span class="log-range-hint tabular">(${st.range.label})</span>`;
           })()
-        : `<strong>Factor Log</strong>`;
+        : isStandaloneMealEntry
+          ? `<strong>Meal</strong>`
+          : `<strong>Factor Log</strong>`;
 
-    const contextLabel = formatContextDisplay(entry);
+    const contextLabel = isStandaloneMealEntry ? (entry.contextDetails?.summary || '') : formatContextDisplay(entry);
     const contextHtml = contextLabel
       ? `<span class="meta-sep">·</span><span>${escapeHtml(contextLabel)}</span>`
       : '';
@@ -3053,7 +3148,12 @@
 
     el.recentLogList.innerHTML = filtered
       .map((entry) => {
-        const timeStr = new Date(entry.timestamp).toLocaleString(undefined, {
+        const isStandaloneMealEntry =
+          normalizeContextName(entry.context) === 'Meal' && typeof entry.glucoseMgDl !== 'number';
+        const displayTs = isStandaloneMealEntry
+          ? (getFactorOccurredAt(entry, 'food') ?? entry.timestamp)
+          : entry.timestamp;
+        const timeStr = new Date(displayTs).toLocaleString(undefined, {
           month: 'short',
           day: 'numeric',
           hour: 'numeric',
@@ -3070,9 +3170,13 @@
                   <span class="log-range-hint tabular">(${st.range.label})</span>
                 `;
               })()
-            : `<span class="log-factor-only">Factor Only</span>`;
+            : isStandaloneMealEntry
+              ? `<span class="log-factor-only log-meal-label">Meal</span>`
+              : `<span class="log-factor-only">Factor Only</span>`;
 
-        const contextLabel = formatContextDisplay(entry);
+        const contextLabel = isStandaloneMealEntry
+          ? (entry.contextDetails?.summary || '')
+          : formatContextDisplay(entry);
         const contextPart = contextLabel
           ? `<span class="meta-sep">·</span><span class="log-meta-text">${escapeHtml(contextLabel)}</span>`
           : '';
@@ -3793,7 +3897,9 @@
       const status =
         typeof entry.glucoseMgDl === 'number'
           ? getGlucoseStatus(entry.glucoseMgDl, entry.context).label
-          : 'Factor Only';
+          : normalizeContextName(entry.context) === 'Meal'
+            ? 'Meal'
+            : 'Factor Only';
       const statesStr = getEntryStates(entry).join(', ');
       const cells = [
         new Date(entry.timestamp).toISOString(),

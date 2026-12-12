@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=22" />
+    <link rel="stylesheet" href="./styles.css?v=23" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -102,7 +102,7 @@
             <input type="hidden" id="editing-id" value="" />
 
             <!-- Primary First-Action Row: Blood Sugar + Instant Save -->
-            <div class="quick-log-row">
+            <div id="quick-glucose-row" class="quick-log-row">
               <div class="field-group quick-glucose-field">
                 <label for="glucose-input" class="field-label">
                   Blood Sugar (mg/dL)
@@ -188,6 +188,10 @@
                   <span>Before Bed</span>
                 </label>
                 <label class="context-radio-option">
+                  <input type="radio" name="reading-context" value="Meal" />
+                  <span>Meal</span>
+                </label>
+                <label class="context-radio-option">
                   <input type="radio" name="reading-context" value="Bedtime Snack" />
                   <span>Bedtime Snack</span>
                 </label>
@@ -251,7 +255,7 @@
                   />
                 </div>
                 <div id="bedtime-snack-time-wrap" class="context-timing-block" hidden>
-                  <label for="bedtime-snack-time" class="field-hint">
+                  <label for="bedtime-snack-time" id="event-time-label" class="field-hint">
                     When was the snack eaten?
                   </label>
                   <input
@@ -425,6 +429,7 @@
                 <option value="After Exercise">After Exercise</option>
                 <option value="Fasting">Fasting</option>
                 <option value="Before Bed">Before Bed</option>
+                <option value="Meal">Meal</option>
                 <option value="Bedtime Snack">Bedtime Snack</option>
                 <option value="Medication">Medication</option>
               </select>
@@ -714,7 +719,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=22" defer></script>
-    <script src="./app.js?v=22" defer></script>
+    <script src="./fiber-dictionary.js?v=23" defer></script>
+    <script src="./app.js?v=23" defer></script>
   </body>
 </html>
