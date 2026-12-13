@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=23" />
+    <link rel="stylesheet" href="./styles.css?v=24" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -101,6 +101,45 @@
           <form id="entry-form" class="entry-form" novalidate>
             <input type="hidden" id="editing-id" value="" />
 
+            <div class="log-mode-bar" role="tablist" aria-label="Log entry type">
+              <button
+                type="button"
+                class="log-mode-btn is-selected"
+                role="tab"
+                aria-selected="true"
+                data-log-mode="reading"
+              >
+                Reading
+              </button>
+              <button
+                type="button"
+                class="log-mode-btn"
+                role="tab"
+                aria-selected="false"
+                data-log-mode="meal"
+              >
+                Meal
+              </button>
+              <button
+                type="button"
+                class="log-mode-btn"
+                role="tab"
+                aria-selected="false"
+                data-log-mode="bedtimeSnack"
+              >
+                Bedtime Snack
+              </button>
+              <button
+                type="button"
+                class="log-mode-btn"
+                role="tab"
+                aria-selected="false"
+                data-log-mode="activity"
+              >
+                Activity / Meds
+              </button>
+            </div>
+
             <!-- Primary First-Action Row: Blood Sugar + Instant Save -->
             <div id="quick-glucose-row" class="quick-log-row">
               <div class="field-group quick-glucose-field">
@@ -137,13 +176,16 @@
               <input
                 id="timestamp-input"
                 type="datetime-local"
-                required
                 class="text-input mono-input"
+                aria-describedby="timestamp-inline-error"
               />
+              <div id="timestamp-inline-error" class="field-inline-error" role="alert" hidden>
+                Please set a time or tap Now
+              </div>
             </div>
 
             <!-- Reading Context Radio Group (2 Columns, Logically Grouped) -->
-            <div class="field-group">
+            <div id="reading-context-group" class="field-group">
               <div class="field-label">
                 <span>Reading Context</span>
                 <div class="context-header-action">
@@ -188,10 +230,6 @@
                   <span>Before Bed</span>
                 </label>
                 <label class="context-radio-option">
-                  <input type="radio" name="reading-context" value="Meal" />
-                  <span>Meal</span>
-                </label>
-                <label class="context-radio-option">
                   <input type="radio" name="reading-context" value="Bedtime Snack" />
                   <span>Bedtime Snack</span>
                 </label>
@@ -219,150 +257,142 @@
                   <button type="button" id="cancel-add-factor-btn" class="btn btn-secondary btn-sm">Cancel</button>
                 </div>
               </div>
+            </div>
 
-              <div id="context-followup" class="factor-card" hidden>
-                <div class="factor-card-title" id="context-followup-title">Notes</div>
-                <div id="context-timing-block" class="context-timing-block">
-                  <label for="context-timing-input" id="context-timing-label" class="field-hint">
-                    Timing
-                  </label>
-                  <div class="duration-row">
-                    <div class="input-with-unit duration-input-wrap">
-                      <input
-                        id="context-timing-input"
-                        type="number"
-                        inputmode="numeric"
-                        min="0"
-                        max="720"
-                        placeholder="—"
-                        class="text-input mono-input"
-                      />
-                      <span id="context-timing-unit" class="input-suffix">min</span>
-                    </div>
-                    <div id="context-timing-presets" class="preset-mins"></div>
+            <div id="context-followup" class="factor-card" hidden>
+              <div class="factor-card-title" id="context-followup-title">Notes</div>
+              <div id="context-timing-block" class="context-timing-block">
+                <label for="context-timing-input" id="context-timing-label" class="field-hint">
+                  Timing
+                </label>
+                <div class="duration-row">
+                  <div class="input-with-unit duration-input-wrap">
+                    <input
+                      id="context-timing-input"
+                      type="number"
+                      inputmode="numeric"
+                      min="0"
+                      max="720"
+                      placeholder="—"
+                      class="text-input mono-input"
+                    />
+                    <span id="context-timing-unit" class="input-suffix">min</span>
                   </div>
+                  <div id="context-timing-presets" class="preset-mins"></div>
                 </div>
-                <div id="context-note-wrap" class="context-timing-block" hidden>
-                  <label for="context-note-input" id="context-note-label" class="field-hint">
-                    Optional note
-                  </label>
-                  <input
-                    id="context-note-input"
-                    type="text"
-                    maxlength="120"
-                    placeholder="Optional note"
-                    class="text-input"
-                  />
+              </div>
+              <div id="context-note-wrap" class="context-timing-block" hidden>
+                <label for="context-note-input" id="context-note-label" class="field-hint">
+                  Optional note
+                </label>
+                <input
+                  id="context-note-input"
+                  type="text"
+                  maxlength="120"
+                  placeholder="Optional note"
+                  class="text-input"
+                />
+              </div>
+              <div id="bedtime-snack-time-wrap" class="context-timing-block" hidden>
+                <label for="bedtime-snack-time" id="event-time-label" class="field-hint">
+                  When was the snack eaten?
+                </label>
+                <input
+                  id="bedtime-snack-time"
+                  type="time"
+                  class="text-input mono-input"
+                />
+              </div>
+              <div id="detail-food" class="context-timing-block" hidden>
+                <div class="meal-builder-header">
+                  <span id="food-note-label" class="field-hint">What did you eat? (optional)</span>
+                  <span id="meal-total-fiber" class="meal-total-fiber tabular" hidden></span>
                 </div>
-                <div id="bedtime-snack-time-wrap" class="context-timing-block" hidden>
-                  <label for="bedtime-snack-time" id="event-time-label" class="field-hint">
-                    When was the snack eaten?
-                  </label>
-                  <input
-                    id="bedtime-snack-time"
-                    type="time"
-                    class="text-input mono-input"
-                  />
-                </div>
-                <div id="detail-food" class="context-timing-block" hidden>
-                  <label for="food-note" id="food-note-label" class="field-hint">What did you eat? (optional)</label>
-                  <div class="food-fiber-row">
-                    <div class="autocomplete-wrap food-note-wrap">
-                      <input
-                        id="food-note"
-                        type="text"
-                        maxlength="100"
-                        autocomplete="off"
-                        placeholder="Meal or snack (type for past meals)"
-                        class="text-input"
-                        aria-autocomplete="list"
-                        aria-controls="meal-autocomplete"
-                      />
-                      <div id="meal-autocomplete" class="autocomplete-dropdown" role="listbox" hidden></div>
-                    </div>
-                    <div class="input-with-unit compact-fiber-wrap">
-                      <input
-                        id="food-fiber-input"
-                        type="number"
-                        inputmode="decimal"
-                        min="0"
-                        max="200"
-                        step="0.1"
-                        placeholder="Fiber"
-                        aria-label="Fiber in grams"
-                        class="text-input mono-input"
-                      />
-                      <span class="input-suffix">g</span>
-                    </div>
-                  </div>
-                </div>
-                <div id="detail-otcMeds" class="context-timing-block" hidden>
-                  <label for="meds-note" class="field-hint">Medication &amp; dose (optional)</label>
-                  <input
-                    id="meds-note"
-                    type="text"
-                    maxlength="100"
-                    placeholder="e.g. Ibuprofen 200mg, cold syrup"
-                    class="text-input"
-                  />
-                </div>
-                <div id="detail-other" class="context-timing-block" hidden>
-                  <label for="other-note" class="field-hint">Stressful event or trigger (optional)</label>
-                  <input
-                    id="other-note"
-                    type="text"
-                    maxlength="120"
-                    placeholder="e.g. Work deadline, travel, poor sleep"
-                    class="text-input"
-                  />
+                <div id="meal-items-list" class="meal-items-list"></div>
+                <div class="meal-items-footer">
+                  <button type="button" id="add-meal-item-btn" class="btn btn-secondary btn-sm">
+                    + Add food
+                  </button>
                 </div>
               </div>
             </div>
 
-            <!-- Exercise Details (shown for After Exercise) -->
+            <!-- Exercise, OTC Meds & Other Details -->
             <div id="factor-details" class="factor-details" hidden>
               <div id="detail-exercise" class="factor-card" hidden>
-                <div class="factor-card-title">Exercise Details</div>
-                <div id="recent-exercise-chips" class="recent-chips-row" hidden></div>
-                <div class="exercise-controls">
-                  <div class="type-group" role="group" aria-label="Exercise type">
-                    <button type="button" class="exercise-type-btn is-selected" data-ex-type="Cardio">Cardio</button>
-                    <button type="button" class="exercise-type-btn" data-ex-type="Strength">Strength</button>
-                  </div>
-                  <div class="intensity-group" role="group" aria-label="Exercise intensity">
-                    <button type="button" class="intensity-btn" data-intensity="Low">Low</button>
-                    <button type="button" class="intensity-btn is-selected" data-intensity="Moderate">Moderate</button>
-                    <button type="button" class="intensity-btn" data-intensity="High">High</button>
-                  </div>
-                  <div class="duration-row">
-                    <div class="input-with-unit duration-input-wrap">
-                      <input
-                        id="exercise-duration"
-                        type="number"
-                        inputmode="numeric"
-                        min="1"
-                        max="600"
-                        value="30"
-                        class="text-input mono-input"
-                        aria-label="Duration in minutes"
-                      />
-                      <span class="input-suffix">min</span>
-                    </div>
-                    <div class="preset-mins">
-                      <button type="button" class="mini-btn" data-mins="15">15m</button>
-                      <button type="button" class="mini-btn" data-mins="30">30m</button>
-                      <button type="button" class="mini-btn" data-mins="45">45m</button>
-                      <button type="button" class="mini-btn" data-mins="60">60m</button>
-                    </div>
-                  </div>
-                  <input
-                    id="exercise-note"
-                    type="text"
-                    maxlength="100"
-                    placeholder="Activity completed (optional, e.g. Walk)"
-                    class="text-input"
-                  />
+                <div class="factor-card-head">
+                  <div class="factor-card-title">Exercise</div>
+                  <label id="activity-exercise-toggle-wrap" class="context-note-opt" hidden>
+                    <input id="activity-include-exercise" type="checkbox" />
+                    <span>Log exercise</span>
+                  </label>
                 </div>
+                <div id="exercise-controls-wrap" class="exercise-controls-wrap">
+                  <div id="recent-exercise-chips" class="recent-chips-row" hidden></div>
+                  <div class="exercise-controls">
+                    <div class="type-group" role="group" aria-label="Exercise type">
+                      <button type="button" class="exercise-type-btn is-selected" data-ex-type="Cardio">Cardio</button>
+                      <button type="button" class="exercise-type-btn" data-ex-type="Strength">Strength</button>
+                    </div>
+                    <div class="intensity-group" role="group" aria-label="Exercise intensity">
+                      <button type="button" class="intensity-btn" data-intensity="Low">Low</button>
+                      <button type="button" class="intensity-btn is-selected" data-intensity="Moderate">Moderate</button>
+                      <button type="button" class="intensity-btn" data-intensity="High">High</button>
+                    </div>
+                    <div class="duration-row">
+                      <div class="input-with-unit duration-input-wrap">
+                        <input
+                          id="exercise-duration"
+                          type="number"
+                          inputmode="numeric"
+                          min="1"
+                          max="600"
+                          value="30"
+                          class="text-input mono-input"
+                          aria-label="Duration in minutes"
+                        />
+                        <span class="input-suffix">min</span>
+                      </div>
+                      <div class="preset-mins">
+                        <button type="button" class="mini-btn" data-mins="15">15m</button>
+                        <button type="button" class="mini-btn" data-mins="30">30m</button>
+                        <button type="button" class="mini-btn" data-mins="45">45m</button>
+                        <button type="button" class="mini-btn" data-mins="60">60m</button>
+                      </div>
+                    </div>
+                    <input
+                      id="exercise-note"
+                      type="text"
+                      maxlength="100"
+                      placeholder="Activity completed (optional, e.g. Walk)"
+                      class="text-input"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div id="detail-otcMeds" class="factor-card" hidden>
+                <div class="factor-card-title">OTC / Medication</div>
+                <label for="meds-note" class="field-hint">Medication &amp; dose (optional)</label>
+                <input
+                  id="meds-note"
+                  type="text"
+                  maxlength="100"
+                  placeholder="e.g. Ibuprofen 200mg, cold syrup"
+                  class="text-input"
+                />
+              </div>
+
+              <div id="detail-other" class="factor-card" hidden>
+                <div class="factor-card-title">Other Note</div>
+                <label for="other-note" class="field-hint">Trigger or activity note (optional)</label>
+                <input
+                  id="other-note"
+                  type="text"
+                  maxlength="120"
+                  placeholder="e.g. Work deadline, travel, sauna"
+                  class="text-input"
+                />
               </div>
             </div>
 
@@ -432,6 +462,7 @@
                 <option value="Meal">Meal</option>
                 <option value="Bedtime Snack">Bedtime Snack</option>
                 <option value="Medication">Medication</option>
+                <option value="Activity / Meds">Activity / Meds</option>
               </select>
             </div>
           </div>
@@ -493,116 +524,32 @@
           <div>
             <h2 id="fiber-heading" class="panel-title">Fiber Counter</h2>
             <p class="panel-subtitle">
-              Track daily dietary fiber automatically from meal logs and quick food entries.
+              Daily fiber progress and itemized food breakdown from your Quick Log meals &amp; snacks.
             </p>
           </div>
-          <label for="fiber-goal-input" class="fiber-goal-control">
-            <span class="field-hint">Daily Target</span>
-            <div class="input-with-unit compact-fiber-wrap">
-              <input
-                id="fiber-goal-input"
-                type="number"
-                inputmode="decimal"
-                min="5"
-                max="150"
-                step="1"
-                value="30"
-                class="text-input mono-input text-input-sm"
-                aria-label="Daily fiber target in grams"
-              />
-              <span class="input-suffix">g</span>
-            </div>
-          </label>
-        </div>
-
-        <form id="fiber-form" class="quick-log-row fiber-form fiber-quick-log" novalidate>
-          <input type="hidden" id="fiber-editing-id" value="" />
-          <div class="fiber-form-grid">
-            <div class="field-group fiber-qty-field">
-              <label for="fiber-qty-input" class="field-label">Qty</label>
-              <input
-                id="fiber-qty-input"
-                type="number"
-                inputmode="decimal"
-                min="0.01"
-                max="1000"
-                step="any"
-                value="1"
-                class="text-input mono-input"
-                aria-label="Quantity"
-              />
-            </div>
-
-            <div class="field-group fiber-unit-field">
-              <label for="fiber-unit-select" class="field-label">Unit</label>
-              <select id="fiber-unit-select" class="select-input fiber-unit-select" aria-label="Measurement unit">
-                <option value="serving">serving</option>
-                <option value="cup">cup</option>
-                <option value="oz">oz</option>
-                <option value="g">g</option>
-                <option value="tbsp">tbsp</option>
-                <option value="piece">piece</option>
-              </select>
-            </div>
-
-            <div class="field-group fiber-food-field">
-              <label for="fiber-food-input" class="field-label">Food or Meal</label>
-              <div class="autocomplete-wrap">
+          <div class="fiber-header-controls">
+            <button type="button" id="fiber-log-meal-btn" class="btn btn-secondary btn-sm">
+              + Log Meal
+            </button>
+            <label for="fiber-goal-input" class="fiber-goal-control">
+              <span class="field-hint">Daily Target</span>
+              <div class="input-with-unit compact-fiber-wrap">
                 <input
-                  id="fiber-food-input"
-                  type="text"
-                  maxlength="100"
-                  autocomplete="off"
-                  placeholder="e.g. Oatmeal or 1.5 cups lentils"
-                  class="text-input"
-                  aria-autocomplete="list"
-                  aria-controls="fiber-autocomplete"
-                />
-                <div id="fiber-autocomplete" class="autocomplete-dropdown" role="listbox" hidden></div>
-              </div>
-            </div>
-
-            <div class="field-group fiber-grams-field">
-              <label for="fiber-grams-input" class="field-label">Fiber (g)</label>
-              <div class="input-with-unit">
-                <input
-                  id="fiber-grams-input"
+                  id="fiber-goal-input"
                   type="number"
                   inputmode="decimal"
-                  min="0"
-                  max="200"
-                  step="0.1"
-                  placeholder="0"
-                  class="text-input mono-input"
+                  min="5"
+                  max="150"
+                  step="1"
+                  value="30"
+                  class="text-input mono-input text-input-sm"
+                  aria-label="Daily fiber target in grams"
                 />
                 <span class="input-suffix">g</span>
               </div>
-            </div>
-
-            <div class="field-group fiber-time-field">
-              <label for="fiber-timestamp-input" class="field-label">
-                <span>Time</span>
-                <button type="button" id="fiber-set-now-btn" class="inline-link-btn">Now</button>
-              </label>
-              <input
-                id="fiber-timestamp-input"
-                type="datetime-local"
-                required
-                class="text-input mono-input"
-              />
-            </div>
-
-            <div class="fiber-submit-actions">
-              <button type="submit" id="fiber-save-btn" class="btn btn-primary fiber-save-btn">
-                Log Fiber
-              </button>
-              <button type="button" id="fiber-cancel-edit-btn" class="btn btn-secondary" hidden>
-                Cancel
-              </button>
-            </div>
+            </label>
           </div>
-          <div id="fiber-form-error" class="form-error" role="alert" hidden></div>
-        </form>
+        </div>
 
         <div class="fiber-summary-bar">
           <div class="fiber-summary-top">
@@ -719,7 +666,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=23" defer></script>
-    <script src="./app.js?v=23" defer></script>
+    <script src="./fiber-dictionary.js?v=24" defer></script>
+    <script src="./app.js?v=24" defer></script>
   </body>
 </html>

@@ -377,6 +377,64 @@ select:focus-visible {
   gap: 14px;
 }
 
+.log-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  background: #e2e8f0;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+}
+
+@media (min-width: 480px) {
+  .log-mode-bar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.log-mode-btn {
+  min-height: 36px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.log-mode-btn:hover {
+  color: var(--text);
+}
+
+.log-mode-btn.is-selected {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.field-inline-error {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--danger);
+  margin-top: 2px;
+}
+
+.field-inline-error[hidden] {
+  display: none;
+}
+
+.text-input.is-invalid {
+  border-color: var(--danger);
+  background: #fef2f2;
+}
+
 .quick-log-row {
   background: var(--surface-subtle);
   border: 1px solid var(--border);
@@ -776,10 +834,21 @@ select:focus-visible {
   display: none;
 }
 
+.factor-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .factor-card-title {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+
+.exercise-controls-wrap[hidden] {
+  display: none;
 }
 
 .exercise-controls {
@@ -851,16 +920,105 @@ select:focus-visible {
   background: var(--surface-subtle);
 }
 
-.food-fiber-row {
+.meal-builder-header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
-  min-width: 0;
 }
 
-.food-note-wrap {
-  flex: 1;
-  min-width: 0;
+.meal-total-fiber {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.meal-total-fiber[hidden] {
+  display: none;
+}
+
+.meal-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-item-row {
+  display: grid;
+  grid-template-columns: 62px 86px minmax(0, 1fr) 74px auto;
+  gap: 6px;
+  align-items: center;
+}
+
+@media (max-width: 520px) {
+  .meal-item-row {
+    grid-template-columns: 60px 84px minmax(0, 1fr) auto;
+  }
+
+  .meal-item-food-wrap {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+
+.meal-item-qty,
+.meal-item-unit,
+.meal-item-food,
+.meal-item-fiber-wrap .text-input {
+  min-height: 38px;
+  font-size: 0.8125rem;
+}
+
+.meal-item-qty {
+  padding: 6px 8px;
+}
+
+.meal-item-unit {
+  width: 100%;
+  padding: 6px 6px;
+}
+
+.meal-item-fiber-wrap {
+  width: 100%;
+}
+
+.meal-item-fiber-wrap .text-input {
+  padding: 6px 22px 6px 8px;
+}
+
+.meal-item-fiber-wrap .input-suffix {
+  right: 7px;
+  font-size: 0.6875rem;
+}
+
+.meal-item-remove-btn {
+  width: 32px;
+  min-height: 38px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-subtle);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.meal-item-remove-btn:hover {
+  color: var(--danger);
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.meal-item-remove-btn[hidden] {
+  display: none;
+}
+
+.meal-items-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
 }
 
 .compact-fiber-wrap {
@@ -1134,6 +1292,29 @@ select:focus-visible {
   gap: 8px;
 }
 
+.inspector-fasting-drivers {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  font-size: 0.75rem;
+  color: #0c4a6e;
+}
+
+.fasting-driver-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: #0369a1;
+}
+
 /* Recent Log List */
 .recent-controls {
   width: 100%;
@@ -1210,6 +1391,14 @@ select:focus-visible {
   color: #b45309;
 }
 
+.log-snack-label {
+  color: #be185d;
+}
+
+.log-activity-label {
+  color: #0f766e;
+}
+
 .status-in-range {
   color: var(--in-range);
   font-size: 0.75rem;
@@ -1278,6 +1467,13 @@ select:focus-visible {
 /* Dedicated Fiber Counter */
 .fiber-header {
   align-items: center;
+}
+
+.fiber-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .fiber-goal-control {

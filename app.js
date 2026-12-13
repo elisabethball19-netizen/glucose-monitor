@@ -17,7 +17,6 @@
     'After Exercise',
     'Fasting',
     'Before Bed',
-    'Meal',
     'Bedtime Snack',
     'Medication',
   ];
@@ -28,6 +27,9 @@
   const HIGH_TARGET = 180;
   const URGENT_LOW = 54;
   const VERY_HIGH = 250;
+  const FASTING_AUTO_WINDOW_MS = 24 * 60 * 60 * 1000;
+  const FACTOR_AUTO_WINDOW_MS = 6 * 60 * 60 * 1000;
+  const MEAL_UNITS = ['serving', 'cup', 'oz', 'g', 'tbsp', 'piece'];
 
   const formatOffset = (v) => (v >= 60 && v % 60 === 0 ? `${v / 60}h` : `${v}m`);
 
@@ -132,6 +134,20 @@
     };
   }
 
+  function createEmptyMealItem(overrides = {}) {
+    return {
+      id: `mi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      qty: overrides.qty !== undefined ? String(overrides.qty) : '1',
+      unit: overrides.unit ? normalizeFiberUnit(overrides.unit) : 'serving',
+      food: overrides.food || '',
+      fiber: overrides.fiber !== undefined && overrides.fiber !== null ? String(overrides.fiber) : '',
+      qtyManual: Boolean(overrides.qtyManual),
+      unitManual: Boolean(overrides.unitManual),
+      unitFromAutocomplete: overrides.unitFromAutocomplete || '',
+      fiberManual: Boolean(overrides.fiberManual),
+    };
+  }
+
   const state = {
     entries: loadEntries(),
     fiberEntries: [],
@@ -141,16 +157,14 @@
     exerciseHistory: [],
     customFactors: [],
     customStates: [],
+    logMode: 'reading', // 'reading' | 'meal' | 'bedtimeSnack' | 'activity'
     selectedContext: '',
     selectedStates: [],
     autoOpenedFactor: null,
     timingManualOverride: false,
     eventTimeManualOverride: false,
-    logFiberManualOverride: false,
-    fiberPageManualOverride: false,
-    fiberQtyManualOverride: false,
-    fiberUnitManualOverride: false,
-    fiberUnitFromAutocomplete: '',
+    mealItems: [createEmptyMealItem()],
+    editingLegacyFiberId: '',
     activeFactors: {
       food: false,
       bedtimeSnack: false,
@@ -196,12 +210,15 @@
     kpiFactorsVal: document.getElementById('kpi-factors-value'),
     kpiFactorsMeta: document.getElementById('kpi-factors-meta'),
     entryForm: document.getElementById('entry-form'),
+    logModeBtns: document.querySelectorAll('.log-mode-btn'),
     editingId: document.getElementById('editing-id'),
     saveEntryBtn: document.getElementById('save-entry-btn'),
     quickGlucoseRow: document.getElementById('quick-glucose-row'),
     glucoseInput: document.getElementById('glucose-input'),
     timestampInput: document.getElementById('timestamp-input'),
+    timestampInlineError: document.getElementById('timestamp-inline-error'),
     setNowBtn: document.getElementById('set-now-btn'),
+    readingContextGroup: document.getElementById('reading-context-group'),
     contextPills: document.getElementById('context-pills'),
     clearContextBtn: document.getElementById('clear-context-btn'),
     addFactorBtn: document.getElementById('add-factor-btn'),
@@ -226,12 +243,15 @@
     factorDetails: document.getElementById('factor-details'),
     detailFood: document.getElementById('detail-food'),
     foodNoteLabel: document.getElementById('food-note-label'),
+    mealItemsList: document.getElementById('meal-items-list'),
+    addMealItemBtn: document.getElementById('add-meal-item-btn'),
+    mealTotalFiber: document.getElementById('meal-total-fiber'),
     detailExercise: document.getElementById('detail-exercise'),
+    activityExerciseToggleWrap: document.getElementById('activity-exercise-toggle-wrap'),
+    activityIncludeExercise: document.getElementById('activity-include-exercise'),
+    exerciseControlsWrap: document.getElementById('exercise-controls-wrap'),
     detailOtcMeds: document.getElementById('detail-otcMeds'),
     detailOther: document.getElementById('detail-other'),
-    foodNote: document.getElementById('food-note'),
-    foodFiberInput: document.getElementById('food-fiber-input'),
-    mealAutocomplete: document.getElementById('meal-autocomplete'),
     recentExerciseChips: document.getElementById('recent-exercise-chips'),
     exerciseTypeBtns: document.querySelectorAll('.exercise-type-btn'),
     intensityBtns: document.querySelectorAll('.intensity-btn'),
@@ -252,23 +272,12 @@
     overlayBtns: document.querySelectorAll('.overlay-toggle'),
     correlationSvg: document.getElementById('correlation-svg'),
     chartInspector: document.getElementById('chart-inspector'),
+    fiberLogMealBtn: document.getElementById('fiber-log-meal-btn'),
     fiberGoalInput: document.getElementById('fiber-goal-input'),
     fiberTodayTotal: document.getElementById('fiber-today-total'),
     fiberTodayGoalMeta: document.getElementById('fiber-today-goal-meta'),
     fiberTodayRemaining: document.getElementById('fiber-today-remaining'),
     fiberProgressFill: document.getElementById('fiber-progress-fill'),
-    fiberForm: document.getElementById('fiber-form'),
-    fiberEditingId: document.getElementById('fiber-editing-id'),
-    fiberQtyInput: document.getElementById('fiber-qty-input'),
-    fiberUnitSelect: document.getElementById('fiber-unit-select'),
-    fiberFoodInput: document.getElementById('fiber-food-input'),
-    fiberAutocomplete: document.getElementById('fiber-autocomplete'),
-    fiberGramsInput: document.getElementById('fiber-grams-input'),
-    fiberTimestampInput: document.getElementById('fiber-timestamp-input'),
-    fiberSetNowBtn: document.getElementById('fiber-set-now-btn'),
-    fiberSaveBtn: document.getElementById('fiber-save-btn'),
-    fiberCancelEditBtn: document.getElementById('fiber-cancel-edit-btn'),
-    fiberFormError: document.getElementById('fiber-form-error'),
     fiberTodayCount: document.getElementById('fiber-today-count'),
     fiberTodayList: document.getElementById('fiber-today-list'),
     fiberWeekSummary: document.getElementById('fiber-week-summary'),
@@ -296,8 +305,9 @@
   loadCustomStates();
   renderContextOptions();
   renderStateTags();
-  setTimestampToNow();
-  setFiberTimestampToNow();
+  clearTimestampInput();
+  renderMealItems();
+  syncLogModeUI();
   bindEvents();
   renderAll();
 
@@ -723,16 +733,24 @@
       })
       .join('');
 
+    const filterContexts = [
+      ...BUILTIN_CONTEXTS,
+      'Meal',
+      'Activity / Meds',
+      ...state.customFactors.map((cf) => cf.name),
+    ];
+    const uniqueFilterContexts = Array.from(new Set(filterContexts));
+
     const prevFilter = state.chartContext;
     el.chartContextFilter.innerHTML = [
       '<option value="all">All Contexts</option>',
-      ...allContexts.map((item) => {
-        const safeName = escapeHtml(item.name);
+      ...uniqueFilterContexts.map((ctxName) => {
+        const safeName = escapeHtml(ctxName);
         return `<option value="${safeName}">${safeName}</option>`;
       }),
     ].join('');
 
-    if (prevFilter === 'all' || allContexts.some((item) => item.name === prevFilter)) {
+    if (prevFilter === 'all' || uniqueFilterContexts.includes(prevFilter)) {
       el.chartContextFilter.value = prevFilter;
     } else {
       state.chartContext = 'all';
@@ -957,9 +975,23 @@
 
     sortedDesc.forEach((entry) => {
       const f = entry.factors || {};
-      const mealCandidates = [f.food?.note, f.bedtimeSnack?.note];
+      const mealCandidates = [];
+      if (Array.isArray(f.food?.items) && f.food.items.length > 0) {
+        f.food.items.forEach((it) => {
+          if (it?.itemName) mealCandidates.push(it.itemName);
+        });
+      } else if (f.food?.note) {
+        mealCandidates.push(f.food.note);
+      }
+      if (Array.isArray(f.bedtimeSnack?.items) && f.bedtimeSnack.items.length > 0) {
+        f.bedtimeSnack.items.forEach((it) => {
+          if (it?.itemName) mealCandidates.push(it.itemName);
+        });
+      } else if (f.bedtimeSnack?.note) {
+        mealCandidates.push(f.bedtimeSnack.note);
+      }
       mealCandidates.forEach((rawNote) => {
-        if (rawNote && rawNote !== 'Meal / snack logged' && rawNote !== 'Bedtime snack') {
+        if (rawNote && rawNote !== 'Meal / snack logged' && rawNote !== 'Meal logged' && rawNote !== 'Bedtime snack') {
           const clean = rawNote.trim();
           if (clean && !seenMeals.has(clean.toLowerCase())) {
             seenMeals.add(clean.toLowerCase());
@@ -992,13 +1024,27 @@
     const quickJumpBtn = document.getElementById('quick-jump-log');
     if (quickJumpBtn) {
       quickJumpBtn.addEventListener('click', () => {
-        setTimeout(() => el.glucoseInput.focus(), 100);
+        if (state.logMode === 'reading') {
+          setTimeout(() => el.glucoseInput.focus(), 100);
+        }
       });
     }
 
+    el.logModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setLogMode(btn.dataset.logMode || 'reading');
+      });
+    });
+
     el.setNowBtn.addEventListener('click', setTimestampToNow);
-    el.timestampInput.addEventListener('input', syncAutoContextTiming);
-    el.timestampInput.addEventListener('change', syncAutoContextTiming);
+    const onTimestampEdit = () => {
+      if (el.timestampInput.value.trim() !== '') {
+        clearTimestampInlineError();
+      }
+      syncAutoContextTiming();
+    };
+    el.timestampInput.addEventListener('input', onTimestampEdit);
+    el.timestampInput.addEventListener('change', onTimestampEdit);
 
     el.contextPills.addEventListener('click', (e) => {
       const removeBtn = e.target.closest('[data-remove-factor]');
@@ -1102,6 +1148,15 @@
       state.timingManualOverride = true;
     });
 
+    if (el.activityIncludeExercise) {
+      el.activityIncludeExercise.addEventListener('change', () => {
+        if (state.logMode === 'activity') {
+          state.activeFactors.exercise = Boolean(el.activityIncludeExercise.checked);
+          syncFactorUI();
+        }
+      });
+    }
+
     el.exerciseTypeBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         state.exerciseType = btn.dataset.exType === 'Strength' ? 'Strength' : 'Cardio';
@@ -1128,6 +1183,11 @@
       const idx = Number(chip.dataset.exIdx);
       const item = state.exerciseHistory[idx];
       if (!item) return;
+      if (state.logMode === 'activity' && el.activityIncludeExercise && !el.activityIncludeExercise.checked) {
+        el.activityIncludeExercise.checked = true;
+        state.activeFactors.exercise = true;
+        syncFactorUI();
+      }
       state.exerciseType = normalizeExerciseType(item.type);
       state.exerciseIntensity = normalizeExerciseIntensity(item.intensity);
       el.exerciseDuration.value = String(item.durationMin);
@@ -1136,166 +1196,24 @@
       syncExerciseIntensityUI();
     });
 
-    el.foodNote.addEventListener('input', () => {
-      renderFoodAutocomplete(el.foodNote, el.mealAutocomplete);
-      const parsed = parseLeadingFoodInput(el.foodNote.value);
-      autoFillFiberFromFood(
-        parsed.hasLeadingQty ? parsed.itemName : el.foodNote.value,
-        el.foodFiberInput,
-        state.logFiberManualOverride,
-        parsed.hasLeadingQty ? parsed.quantity : undefined,
-        parsed.hasLeadingUnit ? parsed.unit : undefined,
-      );
-    });
-    el.foodNote.addEventListener('focus', () => {
-      renderFoodAutocomplete(el.foodNote, el.mealAutocomplete);
-    });
-    el.foodNote.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        el.mealAutocomplete.hidden = true;
-      }
-    });
-
-    if (el.foodFiberInput) {
-      el.foodFiberInput.addEventListener('input', () => {
-        state.logFiberManualOverride = true;
-      });
+    if (el.addMealItemBtn) {
+      el.addMealItemBtn.addEventListener('click', addMealItemRow);
     }
 
-    const pickMealItem = (e) => {
-      const item = e.target.closest('.autocomplete-item');
-      if (!item) return;
-      if (e.type === 'mousedown') e.preventDefault();
-      const pickedName = item.dataset.meal || '';
-      const pickedItemName = item.dataset.itemName || pickedName;
-      const pickedUnit = item.dataset.unit ? normalizeFiberUnit(item.dataset.unit) : null;
-      const parsedTyped = parseLeadingFoodInput(el.foodNote.value);
-      const qty = parsedTyped.hasLeadingQty ? parsedTyped.quantity : 1;
-      const effectiveUnit = parsedTyped.hasLeadingUnit && parsedTyped.unit ? parsedTyped.unit : pickedUnit;
-      const pickedRate = Number(item.dataset.fiberPerUnit ?? item.dataset.fiber);
-      if (parsedTyped.hasLeadingQty && effectiveUnit) {
-        el.foodNote.value = `${formatFiberQty(qty)} ${formatFiberUnitLabel(qty, effectiveUnit)} ${pickedItemName}`;
-      } else if (effectiveUnit && effectiveUnit !== 'serving') {
-        el.foodNote.value = `${formatFiberQty(qty)} ${formatFiberUnitLabel(qty, effectiveUnit)} ${pickedItemName}`;
-      } else {
-        el.foodNote.value = qty !== 1 ? `${formatFiberQty(qty)} ${pickedItemName}` : pickedName;
-      }
-      el.mealAutocomplete.hidden = true;
-      state.logFiberManualOverride = false;
-      if (el.foodFiberInput) {
-        if (
-          (!parsedTyped.hasLeadingUnit || !pickedUnit || parsedTyped.unit === pickedUnit) &&
-          Number.isFinite(pickedRate) &&
-          pickedRate >= 0
-        ) {
-          el.foodFiberInput.value = String(roundFiber(qty * pickedRate));
-        } else {
-          autoFillFiberFromFood(pickedItemName, el.foodFiberInput, false, qty, effectiveUnit);
-        }
-      }
-    };
-    el.mealAutocomplete.addEventListener('mousedown', pickMealItem);
-    el.mealAutocomplete.addEventListener('click', pickMealItem);
-
-    if (el.fiberQtyInput) {
-      const onQtyChange = () => {
-        state.fiberQtyManualOverride = true;
-        recalculateFiberPageGrams();
-      };
-      el.fiberQtyInput.addEventListener('input', onQtyChange);
-      el.fiberQtyInput.addEventListener('change', onQtyChange);
+    if (el.mealItemsList) {
+      el.mealItemsList.addEventListener('input', handleMealListInput);
+      el.mealItemsList.addEventListener('change', handleMealListChange);
+      el.mealItemsList.addEventListener('focusin', handleMealListFocusIn);
+      el.mealItemsList.addEventListener('focusout', handleMealListFocusOut);
+      el.mealItemsList.addEventListener('keydown', handleMealListKeydown);
+      el.mealItemsList.addEventListener('mousedown', handleMealListPointerSelect);
+      el.mealItemsList.addEventListener('click', handleMealListClick);
     }
 
-    if (el.fiberUnitSelect) {
-      el.fiberUnitSelect.addEventListener('change', () => {
-        state.fiberUnitManualOverride = true;
-        state.fiberUnitFromAutocomplete = '';
-        recalculateFiberPageGrams();
-      });
-    }
-
-    if (el.fiberFoodInput && el.fiberAutocomplete) {
-      el.fiberFoodInput.addEventListener('input', () => {
-        const parsed = parseLeadingFoodInput(el.fiberFoodInput.value);
-        if (!state.fiberQtyManualOverride && el.fiberQtyInput) {
-          el.fiberQtyInput.value = parsed.hasLeadingQty ? String(parsed.quantity) : '1';
-        }
-        if (
-          state.fiberUnitFromAutocomplete &&
-          normalizeFoodLookupKey(parsed.itemName) !== state.fiberUnitFromAutocomplete
-        ) {
-          state.fiberUnitFromAutocomplete = '';
-        }
-        if (!state.fiberUnitManualOverride && !state.fiberUnitFromAutocomplete && el.fiberUnitSelect) {
-          if (parsed.hasLeadingUnit && parsed.unit) {
-            el.fiberUnitSelect.value = parsed.unit;
-          } else if (!parsed.itemName) {
-            el.fiberUnitSelect.value = 'serving';
-          }
-        }
-        renderFoodAutocomplete(el.fiberFoodInput, el.fiberAutocomplete);
-        recalculateFiberPageGrams();
-      });
-      el.fiberFoodInput.addEventListener('blur', () => {
-        const parsed = parseLeadingFoodInput(el.fiberFoodInput.value);
-        const curQty = el.fiberQtyInput ? Number(el.fiberQtyInput.value) : 1;
-        const curUnit = getFiberPageUnit();
-        if (
-          parsed.hasLeadingQty &&
-          (!state.fiberQtyManualOverride || curQty === parsed.quantity) &&
-          (!parsed.hasLeadingUnit || !state.fiberUnitManualOverride || curUnit === parsed.unit)
-        ) {
-          if (el.fiberQtyInput) el.fiberQtyInput.value = String(parsed.quantity);
-          if (parsed.hasLeadingUnit && parsed.unit && el.fiberUnitSelect) {
-            el.fiberUnitSelect.value = parsed.unit;
-          }
-          el.fiberFoodInput.value = parsed.itemName;
-        }
-      });
-      el.fiberFoodInput.addEventListener('focus', () => {
-        renderFoodAutocomplete(el.fiberFoodInput, el.fiberAutocomplete);
-      });
-      el.fiberFoodInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          el.fiberAutocomplete.hidden = true;
-        }
-      });
-
-      const pickFiberItem = (e) => {
-        const item = e.target.closest('.autocomplete-item');
-        if (!item) return;
-        if (e.type === 'mousedown') e.preventDefault();
-        const pickedItemName = item.dataset.itemName || item.dataset.meal || '';
-        const pickedUnit = item.dataset.unit ? normalizeFiberUnit(item.dataset.unit) : 'serving';
-        const parsedCurrent = parseLeadingFoodInput(el.fiberFoodInput.value);
-        if (!state.fiberQtyManualOverride && el.fiberQtyInput && parsedCurrent.hasLeadingQty) {
-          el.fiberQtyInput.value = String(parsedCurrent.quantity);
-        }
-        const qty = getFiberPageQuantity();
-        if (el.fiberUnitSelect) {
-          el.fiberUnitSelect.value = pickedUnit;
-        }
-        state.fiberUnitManualOverride = false;
-        state.fiberUnitFromAutocomplete = normalizeFoodLookupKey(pickedItemName);
-        const pickedRate = Number(item.dataset.fiberPerUnit ?? item.dataset.fiber);
-        el.fiberFoodInput.value = pickedItemName;
-        el.fiberAutocomplete.hidden = true;
-        state.fiberPageManualOverride = false;
-        if (el.fiberGramsInput) {
-          if (Number.isFinite(pickedRate) && pickedRate >= 0) {
-            el.fiberGramsInput.value = String(roundFiber(qty * pickedRate));
-          } else {
-            autoFillFiberFromFood(pickedItemName, el.fiberGramsInput, false, qty, pickedUnit);
-          }
-        }
-      };
-      el.fiberAutocomplete.addEventListener('mousedown', pickFiberItem);
-      el.fiberAutocomplete.addEventListener('click', pickFiberItem);
-    }
-
-    if (el.fiberGramsInput) {
-      el.fiberGramsInput.addEventListener('input', () => {
-        state.fiberPageManualOverride = true;
+    if (el.fiberLogMealBtn) {
+      el.fiberLogMealBtn.addEventListener('click', () => {
+        setLogMode('meal');
+        document.getElementById('log-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
 
@@ -1319,23 +1237,13 @@
       });
     }
 
-    if (el.fiberSetNowBtn) {
-      el.fiberSetNowBtn.addEventListener('click', setFiberTimestampToNow);
-    }
-    if (el.fiberForm) {
-      el.fiberForm.addEventListener('submit', handleFiberFormSubmit);
-    }
-    if (el.fiberCancelEditBtn) {
-      el.fiberCancelEditBtn.addEventListener('click', resetFiberForm);
-    }
     if (el.fiberTodayList) {
       el.fiberTodayList.addEventListener('click', handleFiberListAction);
     }
 
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.autocomplete-wrap')) {
-        el.mealAutocomplete.hidden = true;
-        if (el.fiberAutocomplete) el.fiberAutocomplete.hidden = true;
+        closeAllMealAutocompletes();
       }
     });
 
@@ -1420,8 +1328,32 @@
   }
 
   // --- Form Logic ---
+  function showTimestampInlineError(msg) {
+    if (!el.timestampInlineError) return;
+    if (!msg) {
+      el.timestampInlineError.hidden = true;
+      el.timestampInput?.classList.remove('is-invalid');
+    } else {
+      el.timestampInlineError.textContent = msg;
+      el.timestampInlineError.hidden = false;
+      el.timestampInput?.classList.add('is-invalid');
+    }
+  }
+
+  function clearTimestampInlineError() {
+    showTimestampInlineError('');
+  }
+
+  function clearTimestampInput() {
+    if (el.timestampInput) {
+      el.timestampInput.value = '';
+    }
+    clearTimestampInlineError();
+  }
+
   function setTimestampToNow() {
     el.timestampInput.value = toLocalDateTimeInput(new Date());
+    clearTimestampInlineError();
     syncAutoContextTiming();
   }
 
@@ -1536,9 +1468,6 @@
     return Math.max(...candidates);
   }
 
-  const FASTING_AUTO_WINDOW_MS = 24 * 60 * 60 * 1000;
-  const FACTOR_AUTO_WINDOW_MS = 6 * 60 * 60 * 1000;
-
   function getEntryMealEventTimestamp(entry) {
     if (!entry || !Number.isFinite(entry.timestamp)) return null;
     const f = entry.factors || {};
@@ -1633,8 +1562,14 @@
     return state.fiberEntries.map((f) => f.timestamp);
   }
 
+  function getValidTimestampInputMs() {
+    const raw = el.timestampInput?.value?.trim() || '';
+    if (!raw) return NaN;
+    return new Date(raw).getTime();
+  }
+
   function computeContextAutoTiming(ctx) {
-    const readingTs = new Date(el.timestampInput.value).getTime();
+    const readingTs = getValidTimestampInputMs();
     if (!Number.isFinite(readingTs)) return null;
     const editingId = el.editingId.value.trim();
 
@@ -1695,10 +1630,9 @@
     if (!state.selectedContext) return;
     const schema = getContextSchema(state.selectedContext);
     if (!schema) return;
+    const baseTs = getValidTimestampInputMs();
     if (schema.hasEventTime && !state.eventTimeManualOverride && el.bedtimeSnackTime) {
-      const baseTs = new Date(el.timestampInput.value).getTime();
-      const baseDate = Number.isFinite(baseTs) ? new Date(baseTs) : new Date();
-      el.bedtimeSnackTime.value = toTimeInput(baseDate);
+      el.bedtimeSnackTime.value = Number.isFinite(baseTs) ? toTimeInput(new Date(baseTs)) : '';
     }
     if (!schema.timingLabel || state.timingManualOverride) return;
     const autoVal = computeContextAutoTiming(state.selectedContext);
@@ -1710,16 +1644,111 @@
           : '';
   }
 
-  function syncStandaloneMealModeUI() {
-    const schema = getContextSchema(state.selectedContext);
-    const isStandaloneMeal = Boolean(schema?.standaloneMeal);
-    const isEditing = Boolean(el.editingId?.value?.trim());
-    if (el.quickGlucoseRow) {
-      el.quickGlucoseRow.hidden = isStandaloneMeal;
+  function setLogMode(mode, options = {}) {
+    const validModes = ['reading', 'meal', 'bedtimeSnack', 'activity'];
+    const nextMode = validModes.includes(mode) ? mode : 'reading';
+    const preserveData = Boolean(options.preserveData);
+    state.logMode = nextMode;
+
+    if (!preserveData) {
+      state.timingManualOverride = false;
+      state.eventTimeManualOverride = false;
+      state.autoOpenedFactor = null;
+      if (nextMode === 'reading') {
+        if (state.selectedContext === 'Meal' || state.selectedContext === 'Activity / Meds') {
+          state.selectedContext = '';
+        }
+        state.activeFactors = {
+          food: false,
+          bedtimeSnack: false,
+          exercise: false,
+          otcMeds: false,
+          other: false,
+        };
+        if (state.selectedContext) {
+          const sc = getContextSchema(state.selectedContext);
+          if (sc?.linkedFactor) {
+            state.activeFactors[sc.linkedFactor] = true;
+            state.autoOpenedFactor = sc.linkedFactor;
+          }
+        }
+      } else if (nextMode === 'meal') {
+        state.selectedContext = 'Meal';
+        state.activeFactors = {
+          food: true,
+          bedtimeSnack: false,
+          exercise: false,
+          otcMeds: false,
+          other: false,
+        };
+        state.autoOpenedFactor = 'food';
+        if (state.mealItems.length === 0) {
+          state.mealItems = [createEmptyMealItem()];
+        }
+      } else if (nextMode === 'bedtimeSnack') {
+        state.selectedContext = 'Bedtime Snack';
+        state.activeFactors = {
+          food: false,
+          bedtimeSnack: true,
+          exercise: false,
+          otcMeds: false,
+          other: false,
+        };
+        state.autoOpenedFactor = 'bedtimeSnack';
+        if (state.mealItems.length === 0) {
+          state.mealItems = [createEmptyMealItem()];
+        }
+      } else if (nextMode === 'activity') {
+        state.selectedContext = 'Activity / Meds';
+        if (el.activityIncludeExercise) {
+          el.activityIncludeExercise.checked = false;
+        }
+        state.activeFactors = {
+          food: false,
+          bedtimeSnack: false,
+          exercise: false,
+          otcMeds: true,
+          other: true,
+        };
+        state.autoOpenedFactor = null;
+      }
+
+      const baseTs = getValidTimestampInputMs();
+      const schema = getContextSchema(state.selectedContext);
+      if (schema?.hasEventTime && el.bedtimeSnackTime) {
+        el.bedtimeSnackTime.value = Number.isFinite(baseTs) ? toTimeInput(new Date(baseTs)) : '';
+      } else if (el.bedtimeSnackTime) {
+        el.bedtimeSnackTime.value = '';
+      }
+      el.contextTimingInput.value = '';
+      el.contextNoteInput.value = '';
     }
+
+    showFormError('');
+    syncLogModeUI();
+    syncContextPillsUI();
+    syncFactorUI();
+  }
+
+  function syncLogModeUI() {
+    el.logModeBtns.forEach((btn) => {
+      const active = btn.dataset.logMode === state.logMode;
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    const isReading = state.logMode === 'reading';
+    if (el.quickGlucoseRow) el.quickGlucoseRow.hidden = !isReading;
+    if (el.readingContextGroup) el.readingContextGroup.hidden = !isReading;
+
+    const isEditing = Boolean(el.editingId?.value?.trim() || state.editingLegacyFiberId);
     document.querySelectorAll('.js-save-entry-btn').forEach((b) => {
-      if (isStandaloneMeal) {
+      if (state.logMode === 'meal') {
         b.textContent = isEditing ? 'Update Meal' : 'Log Meal';
+      } else if (state.logMode === 'bedtimeSnack') {
+        b.textContent = isEditing ? 'Update Snack' : 'Log Snack';
+      } else if (state.logMode === 'activity') {
+        b.textContent = isEditing ? 'Update Activity / Meds' : 'Log Activity / Meds';
       } else {
         b.textContent = isEditing ? 'Update Entry' : 'Save Entry';
       }
@@ -1735,7 +1764,6 @@
     state.selectedContext = nextCtx;
     state.timingManualOverride = false;
     state.eventTimeManualOverride = false;
-    state.logFiberManualOverride = false;
     const schema = getContextSchema(nextCtx);
 
     if (schema) {
@@ -1751,9 +1779,8 @@
         el.contextTimingInput.value = '';
       }
       if (schema.hasEventTime) {
-        const baseTs = new Date(el.timestampInput.value).getTime();
-        const baseDate = Number.isFinite(baseTs) ? new Date(baseTs) : new Date();
-        el.bedtimeSnackTime.value = toTimeInput(baseDate);
+        const baseTs = getValidTimestampInputMs();
+        el.bedtimeSnackTime.value = Number.isFinite(baseTs) ? toTimeInput(new Date(baseTs)) : '';
       } else {
         el.bedtimeSnackTime.value = '';
       }
@@ -1768,10 +1795,9 @@
       el.bedtimeSnackTime.value = '';
     }
 
-    if (el.foodFiberInput && (!nextCtx || !schema?.linkedFactor || (schema.linkedFactor !== 'food' && schema.linkedFactor !== 'bedtimeSnack'))) {
-      if (!state.activeFactors.food && !state.activeFactors.bedtimeSnack) {
-        el.foodFiberInput.value = '';
-      }
+    if (!state.activeFactors.food && !state.activeFactors.bedtimeSnack) {
+      state.mealItems = [createEmptyMealItem()];
+      renderMealItems();
     }
 
     showFormError('');
@@ -1784,21 +1810,28 @@
     options.forEach((opt) => {
       const radio = opt.querySelector('input[type="radio"]');
       if (!radio) return;
-      const active = radio.value === state.selectedContext;
+      const active = state.logMode === 'reading' && radio.value === state.selectedContext;
       radio.checked = active;
       opt.classList.toggle('is-selected', active);
     });
-    const hasSelection = Boolean(state.selectedContext);
+    const hasSelection = state.logMode === 'reading' && Boolean(state.selectedContext);
     el.clearContextBtn.hidden = !hasSelection;
     el.addFactorBtn.hidden = hasSelection;
     if (hasSelection && !el.addFactorPanel.hidden) {
       closeAddFactorPanel();
     }
-    syncStandaloneMealModeUI();
+    syncLogModeUI();
     syncContextFollowupUI();
   }
 
   function syncContextFollowupUI() {
+    if (state.logMode === 'activity') {
+      el.contextFollowup.hidden = true;
+      el.bedtimeSnackTimeWrap.hidden = true;
+      el.exerciseNote.placeholder = 'Activity completed (optional, e.g. Walk)';
+      return;
+    }
+
     const schema = getContextSchema(state.selectedContext);
     const hasTiming = Boolean(schema && schema.timingLabel);
     const hasNote = Boolean(schema && schema.notePlaceholder);
@@ -1848,20 +1881,42 @@
   }
 
   function syncFactorUI() {
-    const showFoodBox = state.activeFactors.food || state.activeFactors.bedtimeSnack;
+    const showFoodBox =
+      state.logMode !== 'activity' &&
+      (state.activeFactors.food || state.activeFactors.bedtimeSnack);
     const schema = getContextSchema(state.selectedContext);
-    el.factorDetails.hidden = !state.activeFactors.exercise;
+    const isActivityMode = state.logMode === 'activity';
+    const showExerciseCard = isActivityMode || state.activeFactors.exercise;
+    const showExerciseControls = isActivityMode
+      ? Boolean(el.activityIncludeExercise?.checked)
+      : state.activeFactors.exercise;
+    const showMedsCard = isActivityMode || state.activeFactors.otcMeds;
+    const showOtherCard = isActivityMode || state.activeFactors.other;
+
     el.detailFood.hidden = !showFoodBox;
-    el.foodNoteLabel.textContent = schema?.foodLabel || 'What did you eat? (optional)';
-    el.foodNote.placeholder = schema?.foodPlaceholder || 'Meal or snack (type for past meals)';
-    el.detailExercise.hidden = !state.activeFactors.exercise;
-    el.detailOtcMeds.hidden = !state.activeFactors.otcMeds;
-    el.detailOther.hidden = !state.activeFactors.other;
-    if (state.activeFactors.exercise) {
-      renderRecentExerciseChips();
+    if (el.foodNoteLabel) {
+      el.foodNoteLabel.textContent = schema?.foodLabel || 'What did you eat? (optional)';
     }
-    if (!showFoodBox) {
-      el.mealAutocomplete.hidden = true;
+    if (showFoodBox) {
+      renderMealItems();
+    } else {
+      closeAllMealAutocompletes();
+    }
+
+    if (el.activityExerciseToggleWrap) {
+      el.activityExerciseToggleWrap.hidden = !isActivityMode;
+    }
+    if (el.exerciseControlsWrap) {
+      el.exerciseControlsWrap.hidden = !showExerciseControls;
+    }
+
+    el.detailExercise.hidden = !showExerciseCard;
+    el.detailOtcMeds.hidden = !showMedsCard;
+    el.detailOther.hidden = !showOtherCard;
+    el.factorDetails.hidden = !showExerciseCard && !showMedsCard && !showOtherCard;
+
+    if (showExerciseControls) {
+      renderRecentExerciseChips();
     }
   }
 
@@ -1940,48 +1995,346 @@
     dropdownEl.hidden = false;
   }
 
-  function getFiberPageQuantity() {
-    if (!el.fiberQtyInput) return 1;
-    const val = Number(el.fiberQtyInput.value.trim());
-    if (!Number.isFinite(val) || val <= 0) return 1;
-    return val;
+  // --- Multi-Item Meal Builder ---
+  function closeAllMealAutocompletes() {
+    if (!el.mealItemsList) return;
+    el.mealItemsList.querySelectorAll('.meal-row-autocomplete').forEach((dd) => {
+      dd.hidden = true;
+    });
   }
 
-  function getFiberPageUnit() {
-    if (!el.fiberUnitSelect) return 'serving';
-    return normalizeFiberUnit(el.fiberUnitSelect.value);
+  function updateMealTotalFiberDisplay() {
+    if (!el.mealTotalFiber) return;
+    let total = 0;
+    let hasAnyFiber = false;
+    state.mealItems.forEach((item) => {
+      const raw = String(item.fiber ?? '').trim();
+      if (raw !== '') {
+        const val = Number(raw);
+        if (Number.isFinite(val) && val >= 0) {
+          total += val;
+          hasAnyFiber = true;
+        }
+      }
+    });
+    if (hasAnyFiber && (state.mealItems.length > 1 || total > 0)) {
+      el.mealTotalFiber.textContent = `Total fiber: ${roundFiber(total)} g`;
+      el.mealTotalFiber.hidden = false;
+    } else {
+      el.mealTotalFiber.textContent = '';
+      el.mealTotalFiber.hidden = true;
+    }
   }
 
-  function recalculateFiberPageGrams() {
-    if (!el.fiberFoodInput || !el.fiberGramsInput) return;
-    const rawText = el.fiberFoodInput.value;
+  function renderMealItems() {
+    if (!el.mealItemsList) return;
+    if (state.mealItems.length === 0) {
+      state.mealItems = [createEmptyMealItem()];
+    }
+    const schema = getContextSchema(state.selectedContext);
+    const placeholder = schema?.foodPlaceholder || 'Food item (e.g. Oatmeal, apple)';
+    const showRemove = state.mealItems.length > 1;
+
+    el.mealItemsList.innerHTML = state.mealItems
+      .map((item, idx) => {
+        const unitOptions = MEAL_UNITS.map((u) => {
+          const selected = u === item.unit ? ' selected' : '';
+          return `<option value="${u}"${selected}>${u}</option>`;
+        }).join('');
+        return `
+          <div class="meal-item-row" data-meal-row-id="${escapeHtml(item.id)}" data-meal-row-idx="${idx}">
+            <input
+              type="number"
+              inputmode="decimal"
+              min="0.01"
+              max="1000"
+              step="any"
+              value="${escapeHtml(item.qty)}"
+              aria-label="Quantity for item ${idx + 1}"
+              class="text-input mono-input meal-item-qty"
+              data-meal-field="qty"
+            />
+            <select
+              aria-label="Unit for item ${idx + 1}"
+              class="select-input meal-item-unit"
+              data-meal-field="unit"
+            >${unitOptions}</select>
+            <div class="autocomplete-wrap meal-item-food-wrap">
+              <input
+                type="text"
+                maxlength="100"
+                autocomplete="off"
+                value="${escapeHtml(item.food)}"
+                placeholder="${escapeHtml(idx === 0 ? placeholder : 'Another food item')}"
+                aria-label="Food item ${idx + 1}"
+                class="text-input meal-item-food"
+                data-meal-field="food"
+                aria-autocomplete="list"
+              />
+              <div class="autocomplete-dropdown meal-row-autocomplete" role="listbox" hidden></div>
+            </div>
+            <div class="input-with-unit meal-item-fiber-wrap">
+              <input
+                type="number"
+                inputmode="decimal"
+                min="0"
+                max="200"
+                step="0.1"
+                value="${escapeHtml(item.fiber)}"
+                placeholder="Fiber"
+                aria-label="Fiber in grams for item ${idx + 1}"
+                class="text-input mono-input"
+                data-meal-field="fiber"
+              />
+              <span class="input-suffix">g</span>
+            </div>
+            <button
+              type="button"
+              class="meal-item-remove-btn"
+              data-meal-action="remove"
+              aria-label="Remove food item ${idx + 1}"
+              title="Remove food"
+              ${showRemove ? '' : 'hidden'}
+            >&times;</button>
+          </div>
+        `;
+      })
+      .join('');
+
+    updateMealTotalFiberDisplay();
+  }
+
+  function addMealItemRow() {
+    const newItem = createEmptyMealItem();
+    state.mealItems.push(newItem);
+    renderMealItems();
+    const rowEl = el.mealItemsList?.querySelector(`[data-meal-row-id="${newItem.id}"]`);
+    const foodEl = rowEl?.querySelector('[data-meal-field="food"]');
+    if (foodEl) foodEl.focus();
+  }
+
+  function getMealRowContext(target) {
+    const rowEl = target?.closest?.('[data-meal-row-id]');
+    if (!rowEl) return null;
+    const id = rowEl.dataset.mealRowId;
+    const item = state.mealItems.find((it) => it.id === id);
+    if (!item) return null;
+    return {
+      rowEl,
+      item,
+      qtyEl: rowEl.querySelector('[data-meal-field="qty"]'),
+      unitEl: rowEl.querySelector('[data-meal-field="unit"]'),
+      foodEl: rowEl.querySelector('[data-meal-field="food"]'),
+      fiberEl: rowEl.querySelector('[data-meal-field="fiber"]'),
+      dropdownEl: rowEl.querySelector('.meal-row-autocomplete'),
+    };
+  }
+
+  function recalculateMealRowFiber(ctx) {
+    if (!ctx || !ctx.item || !ctx.fiberEl) return;
+    const { item, qtyEl, unitEl, fiberEl } = ctx;
+    const rawText = item.food;
     const parsed = parseLeadingFoodInput(rawText);
     const lookupText = parsed.hasLeadingQty ? parsed.itemName : String(rawText || '').trim();
-    const qty = !state.fiberQtyManualOverride && parsed.hasLeadingQty
-      ? parsed.quantity
-      : getFiberPageQuantity();
+    const parsedQty = Number(String(item.qty || '').trim());
+    const effectiveQty =
+      !item.qtyManual && parsed.hasLeadingQty
+        ? parsed.quantity
+        : Number.isFinite(parsedQty) && parsedQty > 0
+          ? parsedQty
+          : 1;
     const lockFromAutocomplete =
-      Boolean(state.fiberUnitFromAutocomplete) &&
-      normalizeFoodLookupKey(lookupText) === state.fiberUnitFromAutocomplete;
-    const unitPinned = state.fiberUnitManualOverride || lockFromAutocomplete || parsed.hasLeadingUnit;
+      Boolean(item.unitFromAutocomplete) &&
+      normalizeFoodLookupKey(lookupText) === item.unitFromAutocomplete;
+    const unitPinned = item.unitManual || lockFromAutocomplete || parsed.hasLeadingUnit;
     const requestedUnit = unitPinned
-      ? (parsed.hasLeadingUnit && !state.fiberUnitManualOverride && !lockFromAutocomplete
+      ? (parsed.hasLeadingUnit && !item.unitManual && !lockFromAutocomplete
           ? parsed.unit
-          : getFiberPageUnit())
+          : normalizeFiberUnit(item.unit))
       : null;
 
     autoFillFiberFromFood(
       lookupText,
-      el.fiberGramsInput,
-      state.fiberPageManualOverride,
-      qty,
+      fiberEl,
+      item.fiberManual,
+      effectiveQty,
       requestedUnit,
       (matchedUnit) => {
-        if (!unitPinned && el.fiberUnitSelect) {
-          el.fiberUnitSelect.value = matchedUnit ? normalizeFiberUnit(matchedUnit) : 'serving';
+        if (!unitPinned) {
+          const nextUnit = matchedUnit ? normalizeFiberUnit(matchedUnit) : 'serving';
+          item.unit = nextUnit;
+          if (unitEl) unitEl.value = nextUnit;
         }
       },
     );
+    if (!item.fiberManual) {
+      item.fiber = fiberEl.value;
+    }
+    if (qtyEl && !item.qtyManual && parsed.hasLeadingQty) {
+      item.qty = String(parsed.quantity);
+      qtyEl.value = item.qty;
+    }
+    updateMealTotalFiberDisplay();
+  }
+
+  function handleMealListInput(e) {
+    const field = e.target?.dataset?.mealField;
+    if (!field) return;
+    const ctx = getMealRowContext(e.target);
+    if (!ctx) return;
+    const { item, qtyEl, unitEl, foodEl, dropdownEl } = ctx;
+
+    if (field === 'qty') {
+      item.qty = e.target.value;
+      item.qtyManual = true;
+      recalculateMealRowFiber(ctx);
+      return;
+    }
+
+    if (field === 'fiber') {
+      item.fiber = e.target.value;
+      item.fiberManual = true;
+      updateMealTotalFiberDisplay();
+      return;
+    }
+
+    if (field === 'food') {
+      item.food = e.target.value;
+      const parsed = parseLeadingFoodInput(item.food);
+      if (!item.qtyManual && qtyEl) {
+        item.qty = parsed.hasLeadingQty ? String(parsed.quantity) : '1';
+        qtyEl.value = item.qty;
+      }
+      if (
+        item.unitFromAutocomplete &&
+        normalizeFoodLookupKey(parsed.itemName) !== item.unitFromAutocomplete
+      ) {
+        item.unitFromAutocomplete = '';
+      }
+      if (!item.unitManual && !item.unitFromAutocomplete && unitEl) {
+        if (parsed.hasLeadingUnit && parsed.unit) {
+          item.unit = parsed.unit;
+          unitEl.value = parsed.unit;
+        } else if (!parsed.itemName) {
+          item.unit = 'serving';
+          unitEl.value = 'serving';
+        }
+      }
+      renderFoodAutocomplete(foodEl, dropdownEl);
+      recalculateMealRowFiber(ctx);
+    }
+  }
+
+  function handleMealListChange(e) {
+    const field = e.target?.dataset?.mealField;
+    if (!field) return;
+    const ctx = getMealRowContext(e.target);
+    if (!ctx) return;
+
+    if (field === 'unit') {
+      ctx.item.unit = normalizeFiberUnit(e.target.value);
+      ctx.item.unitManual = true;
+      ctx.item.unitFromAutocomplete = '';
+      recalculateMealRowFiber(ctx);
+    } else if (field === 'qty') {
+      ctx.item.qty = e.target.value;
+      ctx.item.qtyManual = true;
+      recalculateMealRowFiber(ctx);
+    }
+  }
+
+  function handleMealListFocusIn(e) {
+    if (e.target?.dataset?.mealField !== 'food') return;
+    const ctx = getMealRowContext(e.target);
+    if (!ctx) return;
+    closeAllMealAutocompletes();
+    renderFoodAutocomplete(ctx.foodEl, ctx.dropdownEl);
+  }
+
+  function handleMealListFocusOut(e) {
+    if (e.target?.dataset?.mealField !== 'food') return;
+    const ctx = getMealRowContext(e.target);
+    if (!ctx) return;
+    const { item, qtyEl, unitEl, foodEl } = ctx;
+    const parsed = parseLeadingFoodInput(item.food);
+    const curQty = Number(item.qty || '1');
+    const curUnit = normalizeFiberUnit(item.unit);
+    if (
+      parsed.hasLeadingQty &&
+      (!item.qtyManual || curQty === parsed.quantity) &&
+      (!parsed.hasLeadingUnit || !item.unitManual || curUnit === parsed.unit)
+    ) {
+      item.qty = String(parsed.quantity);
+      if (qtyEl) qtyEl.value = item.qty;
+      if (parsed.hasLeadingUnit && parsed.unit) {
+        item.unit = parsed.unit;
+        if (unitEl) unitEl.value = parsed.unit;
+      }
+      item.food = parsed.itemName;
+      if (foodEl) foodEl.value = parsed.itemName;
+    }
+  }
+
+  function handleMealListKeydown(e) {
+    if (e.key === 'Escape' && e.target?.dataset?.mealField === 'food') {
+      const ctx = getMealRowContext(e.target);
+      if (ctx?.dropdownEl) ctx.dropdownEl.hidden = true;
+    }
+  }
+
+  function handleMealListPointerSelect(e) {
+    const autoBtn = e.target.closest('.autocomplete-item');
+    if (!autoBtn) return;
+    if (e.type === 'mousedown') e.preventDefault();
+    const ctx = getMealRowContext(autoBtn);
+    if (!ctx) return;
+    const { item, qtyEl, unitEl, foodEl, fiberEl, dropdownEl } = ctx;
+    const pickedItemName = autoBtn.dataset.itemName || autoBtn.dataset.meal || '';
+    const pickedUnit = autoBtn.dataset.unit ? normalizeFiberUnit(autoBtn.dataset.unit) : 'serving';
+    const parsedCurrent = parseLeadingFoodInput(item.food);
+    if (!item.qtyManual && parsedCurrent.hasLeadingQty) {
+      item.qty = String(parsedCurrent.quantity);
+      if (qtyEl) qtyEl.value = item.qty;
+    }
+    const parsedQty = Number(item.qty);
+    const qty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1;
+    item.unit = pickedUnit;
+    if (unitEl) unitEl.value = pickedUnit;
+    item.unitManual = false;
+    item.unitFromAutocomplete = normalizeFoodLookupKey(pickedItemName);
+    item.food = pickedItemName;
+    if (foodEl) foodEl.value = pickedItemName;
+    if (dropdownEl) dropdownEl.hidden = true;
+    item.fiberManual = false;
+
+    const pickedRate = Number(autoBtn.dataset.fiberPerUnit ?? autoBtn.dataset.fiber);
+    if (fiberEl) {
+      if (Number.isFinite(pickedRate) && pickedRate >= 0) {
+        fiberEl.value = String(roundFiber(qty * pickedRate));
+        item.fiber = fiberEl.value;
+      } else {
+        autoFillFiberFromFood(pickedItemName, fiberEl, false, qty, pickedUnit);
+        item.fiber = fiberEl.value;
+      }
+    }
+    updateMealTotalFiberDisplay();
+  }
+
+  function handleMealListClick(e) {
+    if (e.target.closest('.autocomplete-item')) {
+      handleMealListPointerSelect(e);
+      return;
+    }
+    const removeBtn = e.target.closest('[data-meal-action="remove"]');
+    if (!removeBtn) return;
+    const ctx = getMealRowContext(removeBtn);
+    if (!ctx) return;
+    if (state.mealItems.length <= 1) {
+      state.mealItems = [createEmptyMealItem()];
+    } else {
+      state.mealItems = state.mealItems.filter((it) => it.id !== ctx.item.id);
+    }
+    renderMealItems();
   }
 
   function autoFillFiberFromFood(rawText, fiberInputEl, isManualOverride, explicitQty, explicitUnit, onMatchedUnit) {
@@ -2046,13 +2399,87 @@
     }
   }
 
+  function collectMealItemsForSubmit() {
+    const built = [];
+    for (let i = 0; i < state.mealItems.length; i += 1) {
+      const row = state.mealItems[i];
+      const rawFood = String(row.food || '').replace(/\s+/g, ' ').trim();
+      const rawFiber = String(row.fiber ?? '').trim();
+      if (!rawFood && !rawFiber) continue;
+
+      const parsedFood = parseLeadingFoodInput(rawFood);
+      const rawQty = String(row.qty ?? '').trim();
+      const parsedQty = rawQty === '' ? NaN : Number(rawQty);
+      let quantity = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1;
+      let unit = normalizeFiberUnit(row.unit);
+      let itemName = rawFood || 'Food item';
+
+      if (parsedFood.hasLeadingQty) {
+        if (!row.qtyManual || (Number.isFinite(parsedQty) && parsedQty === parsedFood.quantity)) {
+          quantity = parsedFood.quantity;
+        }
+        itemName = parsedFood.itemName;
+        if (parsedFood.hasLeadingUnit && parsedFood.unit && (!row.unitManual || unit === parsedFood.unit)) {
+          unit = parsedFood.unit;
+        }
+      }
+      if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000) {
+        return { error: 'Food quantity must be greater than 0.' };
+      }
+      quantity = Math.round(quantity * 1000) / 1000;
+      unit = normalizeFiberUnit(unit);
+      itemName = itemName.replace(/\s+/g, ' ').trim() || 'Food item';
+
+      let fiberG = null;
+      if (rawFiber !== '') {
+        const val = Number(rawFiber);
+        if (!Number.isFinite(val) || val < 0 || val > 200) {
+          return { error: 'Fiber must be between 0 and 200 g.' };
+        }
+        fiberG = roundFiber(val);
+      }
+
+      const foodName = formatFiberDisplayName(quantity, unit, itemName);
+      built.push({
+        quantity,
+        unit,
+        itemName,
+        foodName,
+        ...(fiberG !== null ? { fiberG } : {}),
+      });
+    }
+
+    const fiberItems = built.filter((it) => typeof it.fiberG === 'number');
+    const totalFiberG = fiberItems.length > 0
+      ? roundFiber(fiberItems.reduce((sum, it) => sum + it.fiberG, 0))
+      : null;
+
+    return {
+      items: built,
+      note: built.map((it) => it.foodName).join(', '),
+      totalFiberG,
+    };
+  }
+
   function handleFormSubmit(e) {
     e.preventDefault();
     showFormError('');
+    clearTimestampInlineError();
 
-    const schema = getContextSchema(state.selectedContext);
-    const isStandaloneMeal = Boolean(schema?.standaloneMeal);
-    const rawGlucose = isStandaloneMeal ? '' : el.glucoseInput.value.trim();
+    const rawTimestamp = el.timestampInput.value.trim();
+    const ts = rawTimestamp ? new Date(rawTimestamp).getTime() : NaN;
+    if (!rawTimestamp || !Number.isFinite(ts)) {
+      showTimestampInlineError('Please set a time or tap Now');
+      el.timestampInput.focus();
+      return;
+    }
+
+    const isReadingMode = state.logMode === 'reading';
+    const isMealMode = state.logMode === 'meal';
+    const isSnackMode = state.logMode === 'bedtimeSnack';
+    const isActivityMode = state.logMode === 'activity';
+
+    const rawGlucose = isReadingMode ? el.glucoseInput.value.trim() : '';
     let glucoseMgDl = null;
     if (rawGlucose !== '') {
       const parsed = Number(rawGlucose);
@@ -2063,15 +2490,19 @@
       glucoseMgDl = Math.round(parsed);
     }
 
-    const ts = new Date(el.timestampInput.value).getTime();
-    if (!Number.isFinite(ts)) {
-      showFormError('Please select a valid date and time.');
-      return;
-    }
+    const effectiveContext = isMealMode
+      ? 'Meal'
+      : isSnackMode
+        ? 'Bedtime Snack'
+        : isActivityMode
+          ? 'Activity / Meds'
+          : state.selectedContext;
+
+    const schema = isReadingMode || isMealMode || isSnackMode ? getContextSchema(effectiveContext) : null;
 
     let contextDetails = null;
     let offsetMinutes = null;
-    if (schema) {
+    if (schema && !isActivityMode) {
       const hasTiming = Boolean(schema.timingLabel);
       let timingValue = null;
       if (hasTiming) {
@@ -2079,7 +2510,7 @@
         if (rawTiming !== '') {
           const parsedTiming = Number(rawTiming);
           if (!Number.isFinite(parsedTiming) || parsedTiming < 0 || parsedTiming > 720) {
-            showFormError(`Enter a valid ${schema.timingUnit} value for ${state.selectedContext}.`);
+            showFormError(`Enter a valid ${schema.timingUnit} value for ${effectiveContext}.`);
             return;
           }
           timingValue =
@@ -2105,85 +2536,66 @@
       }
     }
 
-    let parsedFoodFiber = null;
-    if ((state.activeFactors.food || state.activeFactors.bedtimeSnack) && el.foodFiberInput) {
-      const rawFiber = el.foodFiberInput.value.trim();
-      if (rawFiber !== '') {
-        const val = Number(rawFiber);
-        if (!Number.isFinite(val) || val < 0 || val > 200) {
-          showFormError('Fiber must be between 0 and 200 g.');
-          return;
-        }
-        parsedFoodFiber = roundFiber(val);
-      }
-    }
-
     const factors = {};
     let entryTimestamp = ts;
-    if (state.activeFactors.food) {
-      const rawFoodNote = el.foodNote.value.trim();
-      const mealName = rawFoodNote || (isStandaloneMeal ? 'Meal logged' : 'Meal / snack logged');
-      let foodOccurredAt = ts;
-      let foodTime = null;
-      if (isStandaloneMeal) {
-        foodTime = el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
-        foodOccurredAt = resolveMealTimestamp(ts, foodTime);
-        entryTimestamp = foodOccurredAt;
-      } else if (schema?.linkedFactor === 'food' && offsetMinutes !== null) {
-        foodOccurredAt = ts - offsetMinutes * 60000;
+
+    if (!isActivityMode && (state.activeFactors.food || state.activeFactors.bedtimeSnack)) {
+      const mealData = collectMealItemsForSubmit();
+      if (mealData.error) {
+        showFormError(mealData.error);
+        return;
       }
-      factors.food = {
-        note: mealName,
-        occurredAt: foodOccurredAt,
-        ...(foodTime ? { time: foodTime } : {}),
-      };
-      if (parsedFoodFiber !== null) {
-        factors.food.fiberG = parsedFoodFiber;
-        if (rawFoodNote) {
-          const parsedMeal = parseLeadingFoodInput(mealName);
-          learnPersonalFoodFiber(
-            parsedMeal.hasLeadingQty ? parsedMeal.itemName : mealName,
-            parsedFoodFiber,
-            parsedMeal.hasLeadingQty ? parsedMeal.quantity : 1,
-            parsedMeal.hasLeadingUnit && parsedMeal.unit ? parsedMeal.unit : 'serving',
-          );
+
+      if (state.activeFactors.food) {
+        const mealName = mealData.note || (isMealMode ? 'Meal logged' : 'Meal / snack logged');
+        let foodOccurredAt = ts;
+        let foodTime = null;
+        if (isMealMode) {
+          foodTime = el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
+          foodOccurredAt = resolveMealTimestamp(ts, foodTime);
+          entryTimestamp = foodOccurredAt;
+        } else if (schema?.linkedFactor === 'food' && offsetMinutes !== null) {
+          foodOccurredAt = ts - offsetMinutes * 60000;
         }
+        factors.food = {
+          note: mealName,
+          occurredAt: foodOccurredAt,
+          ...(foodTime ? { time: foodTime } : {}),
+          ...(mealData.items.length > 0 ? { items: mealData.items } : {}),
+          ...(mealData.totalFiberG !== null ? { fiberG: mealData.totalFiberG } : {}),
+        };
       }
-      if (rawFoodNote) {
-        const parsedHist = parseLeadingFoodInput(mealName);
-        recordMealHistory(parsedHist.hasLeadingQty ? parsedHist.itemName : mealName);
+
+      if (state.activeFactors.bedtimeSnack) {
+        const snackTime = el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
+        const snackTimestamp = resolveBedtimeSnackTimestamp(ts, snackTime);
+        if (isSnackMode) {
+          entryTimestamp = snackTimestamp;
+        }
+        factors.bedtimeSnack = {
+          time: snackTime,
+          timestamp: snackTimestamp,
+          occurredAt: snackTimestamp,
+          note: mealData.note || 'Bedtime snack',
+          ...(mealData.items.length > 0 ? { items: mealData.items } : {}),
+          ...(mealData.totalFiberG !== null ? { fiberG: mealData.totalFiberG } : {}),
+        };
       }
+
+      mealData.items.forEach((it) => {
+        if (typeof it.fiberG === 'number') {
+          learnPersonalFoodFiber(it.itemName, it.fiberG, it.quantity, it.unit);
+        }
+        if (it.itemName && it.itemName !== 'Food item') {
+          recordMealHistory(it.itemName);
+        }
+      });
     }
 
-    if (state.activeFactors.bedtimeSnack) {
-      const snackTime = el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
-      const snackTimestamp = resolveBedtimeSnackTimestamp(ts, snackTime);
-      const snackName = el.foodNote.value.trim();
-      factors.bedtimeSnack = {
-        time: snackTime,
-        timestamp: snackTimestamp,
-        occurredAt: snackTimestamp,
-        note: snackName || 'Bedtime snack',
-      };
-      if (parsedFoodFiber !== null) {
-        factors.bedtimeSnack.fiberG = parsedFoodFiber;
-        if (snackName) {
-          const parsedSnack = parseLeadingFoodInput(snackName);
-          learnPersonalFoodFiber(
-            parsedSnack.hasLeadingQty ? parsedSnack.itemName : snackName,
-            parsedFoodFiber,
-            parsedSnack.hasLeadingQty ? parsedSnack.quantity : 1,
-            parsedSnack.hasLeadingUnit && parsedSnack.unit ? parsedSnack.unit : 'serving',
-          );
-        }
-      }
-      if (snackName) {
-        const parsedHist = parseLeadingFoodInput(snackName);
-        recordMealHistory(parsedHist.hasLeadingQty ? parsedHist.itemName : snackName);
-      }
-    }
-
-    if (state.activeFactors.exercise) {
+    const includeExercise = isActivityMode
+      ? Boolean(el.activityIncludeExercise?.checked)
+      : state.activeFactors.exercise;
+    if (includeExercise) {
       const dur = Number(el.exerciseDuration.value);
       if (!Number.isFinite(dur) || dur <= 0 || dur > 600) {
         showFormError('Exercise duration must be between 1 and 600 minutes.');
@@ -2203,20 +2615,22 @@
       recordExerciseHistory(factors.exercise);
     }
 
-    if (state.activeFactors.otcMeds) {
+    const rawMedsNote = el.medsNote.value.trim();
+    if (isActivityMode ? rawMedsNote !== '' : state.activeFactors.otcMeds) {
       const medsOccurredAt =
         schema?.linkedFactor === 'otcMeds' && offsetMinutes !== null
           ? ts - offsetMinutes * 60000
           : ts;
       factors.otcMeds = {
-        note: el.medsNote.value.trim() || 'Medication taken',
+        note: rawMedsNote || 'Medication taken',
         occurredAt: medsOccurredAt,
       };
     }
 
-    if (state.activeFactors.other) {
+    const rawOtherNote = el.otherNote.value.trim();
+    if (isActivityMode ? rawOtherNote !== '' : state.activeFactors.other) {
       factors.other = {
-        note: el.otherNote.value.trim() || 'Note logged',
+        note: rawOtherNote || 'Note logged',
         occurredAt: ts,
       };
     }
@@ -2224,14 +2638,18 @@
     if (schema?.isCustom && !factors.other) {
       const customNote = !el.contextNoteWrap.hidden ? el.contextNoteInput.value.trim() : '';
       factors.other = {
-        note: customNote ? `${state.selectedContext} — ${customNote}` : state.selectedContext,
+        note: customNote ? `${effectiveContext} — ${customNote}` : effectiveContext,
         occurredAt: ts,
       };
     }
 
     const states = [...state.selectedStates];
     const hasFactor = Object.keys(factors).length > 0;
-    if (glucoseMgDl === null && !hasFactor && !state.selectedContext && states.length === 0) {
+    if (isActivityMode && !hasFactor && states.length === 0) {
+      showFormError('Log exercise, medication, a note, or at least one state / symptom.');
+      return;
+    }
+    if (glucoseMgDl === null && !hasFactor && !effectiveContext && states.length === 0) {
       showFormError('Enter a blood sugar reading or select at least one context, factor, or state tag.');
       return;
     }
@@ -2244,44 +2662,67 @@
               ...item,
               timestamp: entryTimestamp,
               glucoseMgDl,
-              context: state.selectedContext,
+              context: effectiveContext,
               contextDetails,
               factors,
               states,
             }
           : item,
       );
-      showToast(isStandaloneMeal ? 'Meal updated.' : 'Entry updated.', false);
+      showToast(
+        isMealMode
+          ? 'Meal updated.'
+          : isSnackMode
+            ? 'Bedtime snack updated.'
+            : isActivityMode
+              ? 'Activity / Meds updated.'
+              : 'Entry updated.',
+        false,
+      );
     } else {
       const newEntry = {
         id: `gt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         timestamp: entryTimestamp,
         glucoseMgDl,
-        context: state.selectedContext,
+        context: effectiveContext,
         contextDetails,
         factors,
         states,
       };
       state.entries.unshift(newEntry);
-      showToast(isStandaloneMeal ? 'Meal logged.' : 'Entry saved locally.', false);
+      if (state.editingLegacyFiberId) {
+        state.fiberEntries = state.fiberEntries.filter((f) => f.id !== state.editingLegacyFiberId);
+        saveFiberEntries();
+      }
+      showToast(
+        isMealMode
+          ? 'Meal logged.'
+          : isSnackMode
+            ? 'Bedtime snack logged.'
+            : isActivityMode
+              ? 'Activity / Meds logged.'
+              : 'Entry saved locally.',
+        false,
+      );
     }
 
     saveEntries();
     resetForm();
     renderAll();
-    syncAutoContextTiming();
   }
 
   function resetForm() {
     el.editingId.value = '';
+    state.editingLegacyFiberId = '';
     el.glucoseInput.value = '';
-    setTimestampToNow();
+    clearTimestampInput();
+    state.logMode = 'reading';
     state.selectedContext = '';
     state.selectedStates = [];
     state.autoOpenedFactor = null;
     state.timingManualOverride = false;
     state.eventTimeManualOverride = false;
-    state.logFiberManualOverride = false;
+    state.mealItems = [createEmptyMealItem()];
     el.contextTimingInput.value = '';
     el.contextNoteInput.value = '';
     el.bedtimeSnackTime.value = '';
@@ -2292,11 +2733,9 @@
       otcMeds: false,
       other: false,
     };
+    if (el.activityIncludeExercise) el.activityIncludeExercise.checked = false;
     state.exerciseType = 'Cardio';
     state.exerciseIntensity = 'Moderate';
-    el.foodNote.value = '';
-    if (el.foodFiberInput) el.foodFiberInput.value = '';
-    el.mealAutocomplete.hidden = true;
     el.exerciseDuration.value = '30';
     el.exerciseNote.value = '';
     el.medsNote.value = '';
@@ -2307,25 +2746,100 @@
       renderStateTags();
     }
     el.saveEntryBtn.textContent = 'Save';
-    document.querySelectorAll('.js-save-entry-btn').forEach((b) => {
-      b.textContent = 'Save Entry';
-    });
     showFormError('');
+    renderMealItems();
+    syncLogModeUI();
     syncContextPillsUI();
     syncFactorUI();
     syncExerciseTypeUI();
     syncExerciseIntensityUI();
   }
 
+  function buildMealItemsFromFactor(factor, fallbackPlaceholder) {
+    if (!factor) return [createEmptyMealItem()];
+    if (Array.isArray(factor.items) && factor.items.length > 0) {
+      return factor.items.map((it) =>
+        createEmptyMealItem({
+          qty: it.quantity ?? 1,
+          unit: it.unit || 'serving',
+          food: it.itemName || it.foodName || '',
+          fiber: typeof it.fiberG === 'number' && Number.isFinite(it.fiberG) ? it.fiberG : '',
+          qtyManual: true,
+          unitManual: true,
+          fiberManual: typeof it.fiberG === 'number' && Number.isFinite(it.fiberG),
+        }),
+      );
+    }
+    const rawNote =
+      factor.note && factor.note !== fallbackPlaceholder && factor.note !== 'Meal / snack logged'
+        ? factor.note
+        : '';
+    const parsed = parseLeadingFoodInput(rawNote);
+    const hasFiber = typeof factor.fiberG === 'number' && Number.isFinite(factor.fiberG);
+    if (!rawNote && !hasFiber) {
+      return [createEmptyMealItem()];
+    }
+    return [
+      createEmptyMealItem({
+        qty: parsed.hasLeadingQty ? parsed.quantity : 1,
+        unit: parsed.hasLeadingUnit && parsed.unit ? parsed.unit : 'serving',
+        food: parsed.hasLeadingQty ? parsed.itemName : rawNote,
+        fiber: hasFiber ? factor.fiberG : '',
+        qtyManual: parsed.hasLeadingQty,
+        unitManual: parsed.hasLeadingUnit,
+        fiberManual: hasFiber,
+      }),
+    ];
+  }
+
+  function startEditLegacyFiberInLog(fiberId) {
+    const rawItem = state.fiberEntries.find((f) => f.id === fiberId);
+    if (!rawItem) return;
+    const item = normalizeFiberEntry(rawItem);
+    resetForm();
+    state.editingLegacyFiberId = item.id;
+    el.timestampInput.value = toLocalDateTimeInput(new Date(item.timestamp));
+    clearTimestampInlineError();
+    state.mealItems = [
+      createEmptyMealItem({
+        qty: item.quantity,
+        unit: item.unit,
+        food: item.itemName,
+        fiber: item.fiberG,
+        qtyManual: true,
+        unitManual: true,
+        fiberManual: true,
+      }),
+    ];
+    setLogMode('meal', { preserveData: true });
+    state.selectedContext = 'Meal';
+    state.activeFactors = {
+      food: true,
+      bedtimeSnack: false,
+      exercise: false,
+      otcMeds: false,
+      other: false,
+    };
+    el.bedtimeSnackTime.value = toTimeInput(new Date(item.timestamp));
+    state.eventTimeManualOverride = true;
+    renderMealItems();
+    syncLogModeUI();
+    syncContextPillsUI();
+    syncFactorUI();
+    document.getElementById('log-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   function startEditEntry(id) {
     const entry = state.entries.find((item) => item.id === id);
     if (!entry) return;
 
+    state.editingLegacyFiberId = '';
     el.editingId.value = entry.id;
     el.glucoseInput.value = entry.glucoseMgDl !== null && entry.glucoseMgDl !== undefined
       ? String(entry.glucoseMgDl)
       : '';
     el.timestampInput.value = toLocalDateTimeInput(new Date(entry.timestamp));
+    clearTimestampInlineError();
 
     const f = entry.factors || {};
     let normalizedCtx = normalizeContextName(entry.context);
@@ -2338,7 +2852,23 @@
       else if (f.exercise) normalizedCtx = 'After Exercise';
       else if (f.food) normalizedCtx = typeof entry.glucoseMgDl === 'number' ? 'After Meal' : 'Meal';
       else if (f.otcMeds) normalizedCtx = 'Medication';
+      else if (f.other || migratedStates.length > 0) normalizedCtx = 'Activity / Meds';
     }
+
+    const hasGlucose = typeof entry.glucoseMgDl === 'number';
+    let targetMode = 'reading';
+    if (!hasGlucose) {
+      if (normalizedCtx === 'Meal') targetMode = 'meal';
+      else if (normalizedCtx === 'Bedtime Snack') targetMode = 'bedtimeSnack';
+      else if (
+        normalizedCtx === 'Activity / Meds' ||
+        (!f.food && !f.bedtimeSnack && (f.exercise || f.otcMeds || f.other || migratedStates.length > 0))
+      ) {
+        targetMode = 'activity';
+      }
+    }
+
+    state.logMode = targetMode;
     state.selectedContext = normalizedCtx;
     state.selectedStates = migratedStates;
     migratedStates.forEach((tag) => {
@@ -2354,7 +2884,10 @@
     renderStateTags();
 
     if (
+      targetMode === 'reading' &&
       normalizedCtx &&
+      normalizedCtx !== 'Meal' &&
+      normalizedCtx !== 'Activity / Meds' &&
       !BUILTIN_CONTEXTS.includes(normalizedCtx) &&
       !state.customFactors.some((cf) => cf.name === normalizedCtx)
     ) {
@@ -2374,24 +2907,27 @@
       food: Boolean(f.food) || state.autoOpenedFactor === 'food',
       bedtimeSnack: Boolean(f.bedtimeSnack) || state.autoOpenedFactor === 'bedtimeSnack',
       exercise: Boolean(f.exercise) || state.autoOpenedFactor === 'exercise',
-      otcMeds: Boolean(f.otcMeds) || state.autoOpenedFactor === 'otcMeds',
-      other: state.autoOpenedFactor === 'other' || (Boolean(f.other) && !editSchema?.isCustom && normalizeContextName(entry.context) !== 'Stress'),
+      otcMeds: Boolean(f.otcMeds) || state.autoOpenedFactor === 'otcMeds' || targetMode === 'activity',
+      other:
+        targetMode === 'activity' ||
+        state.autoOpenedFactor === 'other' ||
+        (Boolean(f.other) && !editSchema?.isCustom && normalizeContextName(entry.context) !== 'Stress'),
     };
-
-    el.foodNote.value = f.bedtimeSnack
-      ? (f.bedtimeSnack.note === 'Bedtime snack' ? '' : f.bedtimeSnack.note || '')
-      : (f.food?.note === 'Meal logged' ? '' : f.food?.note || '');
-    const existingFiber = f.bedtimeSnack?.fiberG ?? f.food?.fiberG;
-    if (el.foodFiberInput) {
-      el.foodFiberInput.value =
-        typeof existingFiber === 'number' && Number.isFinite(existingFiber)
-          ? String(existingFiber)
-          : '';
+    if (el.activityIncludeExercise) {
+      el.activityIncludeExercise.checked = Boolean(f.exercise);
     }
-    state.logFiberManualOverride =
-      typeof existingFiber === 'number' && Number.isFinite(existingFiber);
+
+    if (f.bedtimeSnack || state.activeFactors.bedtimeSnack) {
+      state.mealItems = buildMealItemsFromFactor(f.bedtimeSnack, 'Bedtime snack');
+    } else if (f.food || state.activeFactors.food) {
+      state.mealItems = buildMealItemsFromFactor(f.food, 'Meal logged');
+    } else {
+      state.mealItems = [createEmptyMealItem()];
+    }
+
     if (state.activeFactors.bedtimeSnack) {
-      el.bedtimeSnackTime.value = f.bedtimeSnack?.time || toTimeInput(new Date(entry.timestamp));
+      const snackTs = getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp;
+      el.bedtimeSnackTime.value = f.bedtimeSnack?.time || toTimeInput(new Date(snackTs));
       state.eventTimeManualOverride = true;
     } else if (editSchema?.standaloneMeal) {
       const mealTs = getFactorOccurredAt(entry, 'food') ?? entry.timestamp;
@@ -2412,6 +2948,7 @@
 
     el.saveEntryBtn.textContent = 'Update';
     showFormError('');
+    syncLogModeUI();
     syncContextPillsUI();
 
     const hasSavedTiming = cd.timingValue !== null && cd.timingValue !== undefined;
@@ -2697,6 +3234,131 @@
     return list;
   }
 
+  function getFastingDrivers(entry) {
+    if (!entry || !Number.isFinite(entry.timestamp)) return null;
+    const readingTs = entry.timestamp;
+    const window24Start = readingTs - FASTING_AUTO_WINDOW_MS;
+    const window16Start = readingTs - 16 * 60 * 60 * 1000;
+
+    let priorFood = null;
+    const priorExercises = [];
+    const overnightStates = [];
+    const seenOvernightStates = new Set(getEntryStates(entry).map((s) => s.toLowerCase()));
+
+    state.entries.forEach((other) => {
+      if (other.id === entry.id) return;
+      const f = other.factors || {};
+
+      if (f.bedtimeSnack) {
+        const occ = getFactorOccurredAt(other, 'bedtimeSnack');
+        if (Number.isFinite(occ) && occ >= window24Start && occ < readingTs) {
+          if (!priorFood || occ > priorFood.ts) {
+            priorFood = {
+              sourceEntryId: other.id,
+              factorKey: 'bedtimeSnack',
+              ts: occ,
+              hoursFasted: roundFiber((readingTs - occ) / 3600000),
+              label:
+                f.bedtimeSnack.note && f.bedtimeSnack.note !== 'Bedtime snack'
+                  ? f.bedtimeSnack.note
+                  : 'Bedtime snack',
+              fiberG:
+                typeof f.bedtimeSnack.fiberG === 'number' && Number.isFinite(f.bedtimeSnack.fiberG)
+                  ? roundFiber(f.bedtimeSnack.fiberG)
+                  : null,
+            };
+          }
+        }
+      }
+
+      if (f.food) {
+        const occ = getFactorOccurredAt(other, 'food');
+        if (Number.isFinite(occ) && occ >= window24Start && occ < readingTs) {
+          if (!priorFood || occ > priorFood.ts) {
+            priorFood = {
+              sourceEntryId: other.id,
+              factorKey: 'food',
+              ts: occ,
+              hoursFasted: roundFiber((readingTs - occ) / 3600000),
+              label:
+                f.food.note && f.food.note !== 'Meal logged' && f.food.note !== 'Meal / snack logged'
+                  ? f.food.note
+                  : 'Meal',
+              fiberG:
+                typeof f.food.fiberG === 'number' && Number.isFinite(f.food.fiberG)
+                  ? roundFiber(f.food.fiberG)
+                  : null,
+            };
+          }
+        }
+      }
+
+      if (f.exercise) {
+        const exOcc = getFactorOccurredAt(other, 'exercise');
+        if (Number.isFinite(exOcc) && exOcc >= window24Start && exOcc < readingTs) {
+          priorExercises.push({
+            sourceEntryId: other.id,
+            ts: exOcc,
+            type: normalizeExerciseType(f.exercise.type),
+            intensity: normalizeExerciseIntensity(f.exercise.intensity),
+            durationMin: f.exercise.durationMin,
+            note: f.exercise.note || '',
+          });
+        }
+      }
+
+      if (other.timestamp >= window16Start && other.timestamp <= readingTs) {
+        getEntryStates(other).forEach((tag) => {
+          const lower = tag.toLowerCase();
+          if (!seenOvernightStates.has(lower)) {
+            seenOvernightStates.add(lower);
+            overnightStates.push({ tag, sourceEntryId: other.id });
+          }
+        });
+      }
+    });
+
+    state.fiberEntries.forEach((rawF) => {
+      const f = normalizeFiberEntry(rawF);
+      if (f.timestamp >= window24Start && f.timestamp < readingTs) {
+        if (!priorFood || f.timestamp > priorFood.ts) {
+          priorFood = {
+            sourceEntryId: f.id,
+            factorKey: 'food',
+            ts: f.timestamp,
+            hoursFasted: roundFiber((readingTs - f.timestamp) / 3600000),
+            label: f.foodName,
+            fiberG: roundFiber(f.fiberG),
+          };
+        }
+      }
+    });
+
+    priorExercises.sort((a, b) => b.ts - a.ts);
+
+    const unifiedFiber = getUnifiedFiberItems();
+    const priorFiber24hG = roundFiber(
+      unifiedFiber
+        .filter((it) => it.timestamp >= window24Start && it.timestamp < readingTs)
+        .reduce((sum, it) => sum + it.fiberG, 0),
+    );
+
+    const readingStates = getEntryStates(entry);
+    const allStates = [
+      ...readingStates,
+      ...overnightStates.map((s) => `${s.tag} (overnight)`),
+    ];
+
+    return {
+      priorFood,
+      priorFiber24hG,
+      priorExercises,
+      readingStates,
+      overnightStates,
+      allStates,
+    };
+  }
+
   // --- SVG Correlation Timeline Chart ---
   function renderChart() {
     const svg = el.correlationSvg;
@@ -2821,6 +3483,65 @@
       );
     }
 
+    const inspectedEntry = entries.find((e) => e.id === state.inspectedId) || null;
+    const inspectedFactor =
+      inspectedEntry && state.inspectedFactor && activeLanes.some((l) => l.key === state.inspectedFactor)
+        ? state.inspectedFactor
+        : null;
+
+    // Collect upstream driver marker keys when a Fasting reading is inspected
+    const highlightedDriverKeys = new Set();
+    let inspectedFastingDrivers = null;
+    if (inspectedEntry && !inspectedFactor && isFastingEntry(inspectedEntry)) {
+      inspectedFastingDrivers = getFastingDrivers(inspectedEntry);
+      if (inspectedFastingDrivers?.priorFood) {
+        highlightedDriverKeys.add(
+          `${inspectedFastingDrivers.priorFood.sourceEntryId}::${inspectedFastingDrivers.priorFood.factorKey}`,
+        );
+      }
+      inspectedFastingDrivers?.priorExercises?.forEach((ex) => {
+        highlightedDriverKeys.add(`${ex.sourceEntryId}::exercise`);
+      });
+      inspectedFastingDrivers?.overnightStates?.forEach((st) => {
+        highlightedDriverKeys.add(`${st.sourceEntryId}::states`);
+      });
+      if (inspectedFastingDrivers?.readingStates?.length > 0) {
+        highlightedDriverKeys.add(`${inspectedEntry.id}::states`);
+      }
+    }
+
+    // Fasting Driver Connectors (link morning Fasting readings back to prior evening Meal/Bedtime Snack)
+    const laneYByKey = new Map(activeLanes.map((lane, idx) => [lane.key, laneTop + idx * laneHeight]));
+    const fastingDriverOverlays = [];
+    fastingPoints.forEach((fEntry) => {
+      const drivers =
+        inspectedEntry?.id === fEntry.id && inspectedFastingDrivers
+          ? inspectedFastingDrivers
+          : getFastingDrivers(fEntry);
+      if (!drivers?.priorFood) return;
+      const pf = drivers.priorFood;
+      if (pf.ts < xMin || pf.ts > xMax) return;
+      const fx = toX(fEntry.timestamp);
+      const fy = toY(fEntry.glucoseMgDl);
+      const px = toX(pf.ts);
+      const py = laneYByKey.get(pf.factorKey) ?? pad.top + plotH;
+      const isInspectedFasting = inspectedEntry?.id === fEntry.id && !inspectedFactor;
+      const midX = (px + fx) / 2;
+      const ctrlY = Math.min(fy + 26, pad.top + plotH - 8);
+
+      parts.push(
+        `<path d="M ${px.toFixed(1)} ${py.toFixed(1)} Q ${midX.toFixed(1)} ${ctrlY.toFixed(1)} ${fx.toFixed(1)} ${fy.toFixed(1)}" fill="none" stroke="#0284c7" stroke-opacity="${isInspectedFasting ? '0.92' : '0.32'}" stroke-width="${isInspectedFasting ? '2' : '1.15'}" stroke-dasharray="3 3" pointer-events="none" />`,
+      );
+      if (isInspectedFasting || fastingPoints.length <= 7) {
+        fastingDriverOverlays.push({
+          fx,
+          fy,
+          label: `${pf.hoursFasted}h`,
+          isInspectedFasting,
+        });
+      }
+    });
+
     // Correlation Drop-Lines & Factor Markers (plotted at each factor's occurredAt)
     const connectorBusY = pad.top + plotH + 4;
     const markerItems = [];
@@ -2847,13 +3568,16 @@
           (state.inspectedFactor === lane.key || state.inspectedFactor === null);
         const isMarkerInspected =
           state.inspectedId === entry.id && state.inspectedFactor === lane.key;
+        const isDriverHighlight = highlightedDriverKeys.has(`${entry.id}::${lane.key}`);
 
         const connStroke = isMarkerInspected
           ? lane.color
-          : isEntryInspected
-            ? '#64748b'
-            : '#cbd5e1';
-        const connWidth = isMarkerInspected ? '1.6' : isEntryInspected ? '1.3' : '1';
+          : isDriverHighlight
+            ? '#0284c7'
+            : isEntryInspected
+              ? '#64748b'
+              : '#cbd5e1';
+        const connWidth = isMarkerInspected || isDriverHighlight ? '1.6' : isEntryInspected ? '1.3' : '1';
 
         if (!hasVisibleReading || Math.abs(fx - rx) < 0.75) {
           parts.push(
@@ -2865,11 +3589,11 @@
           );
         }
 
-        markerItems.push({ entry, lane, fx, cy, isMarkerInspected });
+        markerItems.push({ entry, lane, fx, cy, isMarkerInspected, isDriverHighlight });
       });
     });
 
-    markerItems.forEach(({ entry, lane, fx, cy, isMarkerInspected }) => {
+    markerItems.forEach(({ entry, lane, fx, cy, isMarkerInspected, isDriverHighlight }) => {
       let shape = '';
       if (lane.key === 'exercise') {
         shape = `<polygon points="${fx},${cy - 5} ${fx + 5},${cy} ${fx},${cy + 5} ${fx - 5},${cy}" fill="${lane.color}" />`;
@@ -2887,7 +3611,9 @@
 
       const markerHalo = isMarkerInspected
         ? `<circle cx="${fx}" cy="${cy}" r="8" fill="none" stroke="#0f172a" stroke-width="1.5" />`
-        : '';
+        : isDriverHighlight
+          ? `<circle cx="${fx}" cy="${cy}" r="7.5" fill="none" stroke="#0284c7" stroke-width="1.5" />`
+          : '';
 
       parts.push(`
         <g class="chart-hit-target" data-entry-id="${entry.id}" data-factor-key="${lane.key}" style="cursor:pointer;">
@@ -2943,12 +3669,15 @@
       `);
     });
 
+    // Subtle Fasting Duration Callout Badges
+    fastingDriverOverlays.forEach(({ fx, fy, label, isInspectedFasting }) => {
+      const labelY = Math.max(pad.top + 10, fy - 11);
+      parts.push(
+        `<text x="${fx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="#0369a1" font-size="${isInspectedFasting ? '10' : '9'}" font-weight="${isInspectedFasting ? '700' : '600'}" font-family="ui-monospace, monospace" pointer-events="none">${escapeHtml(label)}</text>`,
+      );
+    });
+
     // Inspected vertical crosshair
-    const inspectedEntry = entries.find((e) => e.id === state.inspectedId) || null;
-    const inspectedFactor =
-      inspectedEntry && state.inspectedFactor && activeLanes.some((l) => l.key === state.inspectedFactor)
-        ? state.inspectedFactor
-        : null;
     if (inspectedEntry) {
       const crosshairTs = inspectedFactor
         ? getFactorOccurredAt(inspectedEntry, inspectedFactor) ?? inspectedEntry.timestamp
@@ -3071,9 +3800,11 @@
     }
 
     const timeStr = formatEventDateTime(entry.timestamp);
+    const normCtx = normalizeContextName(entry.context);
+    const isStandaloneMealEntry = normCtx === 'Meal' && typeof entry.glucoseMgDl !== 'number';
+    const isStandaloneSnackEntry = normCtx === 'Bedtime Snack' && typeof entry.glucoseMgDl !== 'number';
+    const isStandaloneActivityEntry = normCtx === 'Activity / Meds' && typeof entry.glucoseMgDl !== 'number';
 
-    const isStandaloneMealEntry =
-      normalizeContextName(entry.context) === 'Meal' && typeof entry.glucoseMgDl !== 'number';
     const glucoseHtml =
       typeof entry.glucoseMgDl === 'number'
         ? (() => {
@@ -3082,9 +3813,16 @@
           })()
         : isStandaloneMealEntry
           ? `<strong>Meal</strong>`
-          : `<strong>Factor Log</strong>`;
+          : isStandaloneSnackEntry
+            ? `<strong>Bedtime Snack</strong>`
+            : isStandaloneActivityEntry
+              ? `<strong>Activity / Meds</strong>`
+              : `<strong>Factor Log</strong>`;
 
-    const contextLabel = isStandaloneMealEntry ? (entry.contextDetails?.summary || '') : formatContextDisplay(entry);
+    const contextLabel =
+      isStandaloneMealEntry || isStandaloneSnackEntry || isStandaloneActivityEntry
+        ? (entry.contextDetails?.summary || '')
+        : formatContextDisplay(entry);
     const contextHtml = contextLabel
       ? `<span class="meta-sep">·</span><span>${escapeHtml(contextLabel)}</span>`
       : '';
@@ -3100,6 +3838,43 @@
         ? `<span class="meta-sep">·</span><span>States: ${escapeHtml(entryStates.join(', '))}</span>`
         : '';
 
+    let fastingDriversHtml = '';
+    if (typeof entry.glucoseMgDl === 'number' && isFastingEntry(entry)) {
+      const drivers = getFastingDrivers(entry);
+      if (drivers) {
+        const driverParts = [];
+        if (drivers.priorFood) {
+          const pf = drivers.priorFood;
+          const prefix = pf.factorKey === 'bedtimeSnack' ? 'Last snack' : 'Last meal';
+          const fiberTxt = pf.fiberG !== null ? ` (${pf.fiberG}g fiber)` : '';
+          driverParts.push(
+            `<span><strong>${prefix}:</strong> ${escapeHtml(pf.label)}${escapeHtml(fiberTxt)} at ${escapeHtml(formatShortTime(pf.ts))} · <span class="tabular">${pf.hoursFasted}h fast</span></span>`,
+          );
+        }
+        driverParts.push(
+          `<span><strong>24h Fiber:</strong> <span class="tabular">${drivers.priorFiber24hG} g</span></span>`,
+        );
+        if (drivers.priorExercises.length > 0) {
+          const ex = drivers.priorExercises[0];
+          const exNote = ex.note ? ` (${ex.note})` : '';
+          driverParts.push(
+            `<span><strong>24h Exercise:</strong> ${escapeHtml(`${ex.type} · ${ex.intensity} · ${ex.durationMin}m${exNote}`)}</span>`,
+          );
+        }
+        if (drivers.overnightStates.length > 0) {
+          driverParts.push(
+            `<span><strong>Overnight States:</strong> ${escapeHtml(drivers.overnightStates.map((s) => s.tag).join(', '))}</span>`,
+          );
+        }
+        fastingDriversHtml = `
+          <div class="inspector-fasting-drivers">
+            <span class="fasting-driver-badge">Fasting Drivers</span>
+            ${driverParts.join('<span class="meta-sep">·</span>')}
+          </div>
+        `;
+      }
+    }
+
     el.chartInspector.innerHTML = `
       <div class="inspector-details">
         ${glucoseHtml}
@@ -3108,6 +3883,7 @@
         ${statesHtml}
       </div>
       <span class="tabular">${timeStr}</span>
+      ${fastingDriversHtml}
     `;
   }
 
@@ -3148,11 +3924,15 @@
 
     el.recentLogList.innerHTML = filtered
       .map((entry) => {
-        const isStandaloneMealEntry =
-          normalizeContextName(entry.context) === 'Meal' && typeof entry.glucoseMgDl !== 'number';
+        const normCtx = normalizeContextName(entry.context);
+        const isStandaloneMealEntry = normCtx === 'Meal' && typeof entry.glucoseMgDl !== 'number';
+        const isStandaloneSnackEntry = normCtx === 'Bedtime Snack' && typeof entry.glucoseMgDl !== 'number';
+        const isStandaloneActivityEntry = normCtx === 'Activity / Meds' && typeof entry.glucoseMgDl !== 'number';
         const displayTs = isStandaloneMealEntry
           ? (getFactorOccurredAt(entry, 'food') ?? entry.timestamp)
-          : entry.timestamp;
+          : isStandaloneSnackEntry
+            ? (getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp)
+            : entry.timestamp;
         const timeStr = new Date(displayTs).toLocaleString(undefined, {
           month: 'short',
           day: 'numeric',
@@ -3172,11 +3952,16 @@
               })()
             : isStandaloneMealEntry
               ? `<span class="log-factor-only log-meal-label">Meal</span>`
-              : `<span class="log-factor-only">Factor Only</span>`;
+              : isStandaloneSnackEntry
+                ? `<span class="log-factor-only log-snack-label">Bedtime Snack</span>`
+                : isStandaloneActivityEntry
+                  ? `<span class="log-factor-only log-activity-label">Activity / Meds</span>`
+                  : `<span class="log-factor-only">Factor Only</span>`;
 
-        const contextLabel = isStandaloneMealEntry
-          ? (entry.contextDetails?.summary || '')
-          : formatContextDisplay(entry);
+        const contextLabel =
+          isStandaloneMealEntry || isStandaloneSnackEntry || isStandaloneActivityEntry
+            ? (entry.contextDetails?.summary || '')
+            : formatContextDisplay(entry);
         const contextPart = contextLabel
           ? `<span class="meta-sep">·</span><span class="log-meta-text">${escapeHtml(contextLabel)}</span>`
           : '';
@@ -3274,173 +4059,14 @@
     return list;
   }
 
-  // --- Dedicated Fiber Counter ---
-  function setFiberTimestampToNow() {
-    if (el.fiberTimestampInput) {
-      el.fiberTimestampInput.value = toLocalDateTimeInput(new Date());
-    }
-  }
-
-  function showFiberFormError(msg) {
-    if (!el.fiberFormError) return;
-    if (!msg) {
-      el.fiberFormError.hidden = true;
-      el.fiberFormError.textContent = '';
-    } else {
-      el.fiberFormError.hidden = false;
-      el.fiberFormError.textContent = msg;
-    }
-  }
-
-  function resetFiberForm() {
-    if (!el.fiberForm) return;
-    el.fiberEditingId.value = '';
-    if (el.fiberQtyInput) el.fiberQtyInput.value = '1';
-    if (el.fiberUnitSelect) el.fiberUnitSelect.value = 'serving';
-    el.fiberFoodInput.value = '';
-    el.fiberGramsInput.value = '';
-    if (el.fiberAutocomplete) el.fiberAutocomplete.hidden = true;
-    state.fiberPageManualOverride = false;
-    state.fiberQtyManualOverride = false;
-    state.fiberUnitManualOverride = false;
-    state.fiberUnitFromAutocomplete = '';
-    setFiberTimestampToNow();
-    el.fiberSaveBtn.textContent = 'Log Fiber';
-    el.fiberCancelEditBtn.hidden = true;
-    showFiberFormError('');
-  }
-
-  function handleFiberFormSubmit(e) {
-    e.preventDefault();
-    showFiberFormError('');
-
-    const rawFoodInput = el.fiberFoodInput.value.replace(/\s+/g, ' ').trim();
-    if (!rawFoodInput) {
-      showFiberFormError('Enter a food or meal name.');
-      return;
-    }
-
-    const rawQtyStr = el.fiberQtyInput ? el.fiberQtyInput.value.trim() : '1';
-    const parsedInputQty = rawQtyStr === '' ? NaN : Number(rawQtyStr);
-    const parsedFood = parseLeadingFoodInput(rawFoodInput);
-
-    let quantity = parsedInputQty;
-    let unit = getFiberPageUnit();
-    let itemName = rawFoodInput;
-    if (parsedFood.hasLeadingQty) {
-      if (
-        !state.fiberQtyManualOverride ||
-        (Number.isFinite(parsedInputQty) && parsedInputQty === parsedFood.quantity)
-      ) {
-        quantity = parsedFood.quantity;
-      }
-      itemName = parsedFood.itemName;
-      if (
-        parsedFood.hasLeadingUnit &&
-        parsedFood.unit &&
-        (!state.fiberUnitManualOverride || unit === parsedFood.unit)
-      ) {
-        unit = parsedFood.unit;
-      }
-    }
-
-    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000) {
-      showFiberFormError('Enter a valid quantity greater than 0.');
-      return;
-    }
-    quantity = Math.round(quantity * 1000) / 1000;
-    unit = normalizeFiberUnit(unit);
-    itemName = itemName.replace(/\s+/g, ' ').trim();
-    if (!itemName) {
-      showFiberFormError('Enter a food or meal name.');
-      return;
-    }
-
-    const rawGrams = el.fiberGramsInput.value.trim();
-    const parsedGrams = rawGrams === '' ? NaN : Number(rawGrams);
-    if (!Number.isFinite(parsedGrams) || parsedGrams < 0 || parsedGrams > 200) {
-      showFiberFormError('Enter a valid fiber amount between 0 and 200 g.');
-      return;
-    }
-    const fiberG = roundFiber(parsedGrams);
-
-    const ts = new Date(el.fiberTimestampInput.value).getTime();
-    if (!Number.isFinite(ts)) {
-      showFiberFormError('Please select a valid date and time.');
-      return;
-    }
-
-    const foodName = formatFiberDisplayName(quantity, unit, itemName);
-
-    const editingId = el.fiberEditingId.value.trim();
-    if (editingId) {
-      state.fiberEntries = state.fiberEntries.map((item) =>
-        item.id === editingId
-          ? { ...item, timestamp: ts, quantity, unit, itemName, foodName, fiberG }
-          : item,
-      );
-      showToast('Fiber entry updated.', false);
-    } else {
-      state.fiberEntries.unshift({
-        id: `fib-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        timestamp: ts,
-        quantity,
-        unit,
-        itemName,
-        foodName,
-        fiberG,
-      });
-      showToast('Fiber logged.', false);
-    }
-
-    learnPersonalFoodFiber(itemName, fiberG, quantity, unit);
-    recordMealHistory(itemName);
-    saveFiberEntries();
-    resetFiberForm();
-    renderAll();
-    syncAutoContextTiming();
-  }
-
-  function startEditFiberEntry(id) {
-    const rawItem = state.fiberEntries.find((f) => f.id === id);
-    if (!rawItem || !el.fiberForm) return;
-    const item = normalizeFiberEntry(rawItem);
-    el.fiberEditingId.value = item.id;
-    if (el.fiberQtyInput) el.fiberQtyInput.value = String(item.quantity);
-    if (el.fiberUnitSelect) el.fiberUnitSelect.value = item.unit || 'serving';
-    el.fiberFoodInput.value = item.itemName;
-    el.fiberGramsInput.value = String(item.fiberG);
-    el.fiberTimestampInput.value = toLocalDateTimeInput(new Date(item.timestamp));
-    state.fiberQtyManualOverride = true;
-    state.fiberUnitManualOverride = true;
-    state.fiberUnitFromAutocomplete = '';
-
-    const est = globalThis.GLYCO_FIBER_DICT?.estimateFiberFromText?.(
-      item.itemName,
-      state.personalFiberDict,
-      item.unit,
-    );
-    const estUnitRate = est?.fiberPerUnit ?? est?.fiberG;
-    const matchesComputed =
-      estUnitRate !== null &&
-      estUnitRate !== undefined &&
-      Math.abs(roundFiber(item.quantity * estUnitRate) - item.fiberG) <= 0.05;
-    state.fiberPageManualOverride = !matchesComputed;
-
-    el.fiberSaveBtn.textContent = 'Update Fiber';
-    el.fiberCancelEditBtn.hidden = false;
-    showFiberFormError('');
-    document.getElementById('fiber-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    el.fiberFoodInput.focus();
-  }
-
+  // --- Dedicated Fiber Counter Dashboard ---
   function handleFiberListAction(e) {
     const editBtn = e.target.closest('[data-fiber-action="edit"]');
     if (editBtn) {
       const sourceType = editBtn.dataset.sourceType;
       const entryId = editBtn.dataset.id;
       if (sourceType === 'standalone') {
-        startEditFiberEntry(entryId);
+        startEditLegacyFiberInLog(entryId);
       } else if (entryId) {
         startEditEntry(entryId);
       }
@@ -3451,6 +4077,7 @@
     if (!delBtn) return;
     const sourceType = delBtn.dataset.sourceType;
     const entryId = delBtn.dataset.id;
+    const itemIdx = delBtn.dataset.itemIdx !== undefined ? Number(delBtn.dataset.itemIdx) : -1;
     if (!entryId) return;
 
     state.undoSnapshot = {
@@ -3460,7 +4087,6 @@
 
     if (sourceType === 'standalone') {
       state.fiberEntries = state.fiberEntries.filter((f) => f.id !== entryId);
-      if (el.fiberEditingId.value === entryId) resetFiberForm();
       if (state.inspectedId === entryId) {
         state.inspectedId = null;
         state.inspectedFactor = null;
@@ -3468,7 +4094,50 @@
       saveFiberEntries();
       renderAll();
       syncAutoContextTiming();
-      showToast('Fiber entry deleted.', true);
+      showToast('Fiber item deleted.', true);
+    } else if (sourceType === 'glucose-food-item' || sourceType === 'glucose-snack-item') {
+      const factorKey = sourceType === 'glucose-snack-item' ? 'bedtimeSnack' : 'food';
+      state.entries = state.entries
+        .map((entry) => {
+          if (entry.id !== entryId || !entry.factors?.[factorKey]) return entry;
+          const factor = entry.factors[factorKey];
+          const items = Array.isArray(factor.items) ? factor.items.filter((_, idx) => idx !== itemIdx) : [];
+          if (items.length === 0) {
+            const nextFactors = { ...entry.factors };
+            delete nextFactors[factorKey];
+            const hasRemaining =
+              typeof entry.glucoseMgDl === 'number' ||
+              Object.keys(nextFactors).length > 0 ||
+              getEntryStates(entry).length > 0;
+            return hasRemaining ? { ...entry, factors: nextFactors } : null;
+          }
+          const fiberSum = items.reduce(
+            (sum, it) => sum + (typeof it.fiberG === 'number' ? it.fiberG : 0),
+            0,
+          );
+          const hasAnyFiber = items.some((it) => typeof it.fiberG === 'number');
+          const nextFactor = {
+            ...factor,
+            items,
+            note: items.map((it) => it.foodName).join(', '),
+          };
+          if (hasAnyFiber) {
+            nextFactor.fiberG = roundFiber(fiberSum);
+          } else {
+            delete nextFactor.fiberG;
+          }
+          return {
+            ...entry,
+            factors: {
+              ...entry.factors,
+              [factorKey]: nextFactor,
+            },
+          };
+        })
+        .filter(Boolean);
+      saveEntries();
+      renderAll();
+      showToast('Removed food item.', true);
     } else if (sourceType === 'glucose-food' || sourceType === 'glucose-snack') {
       const factorKey = sourceType === 'glucose-snack' ? 'bedtimeSnack' : 'food';
       state.entries = state.entries.map((entry) => {
@@ -3502,6 +4171,7 @@
       const f = normalizeFiberEntry(rawF);
       items.push({
         id: f.id,
+        itemIdx: -1,
         sourceType: 'standalone',
         timestamp: f.timestamp,
         quantity: f.quantity,
@@ -3509,31 +4179,67 @@
         itemName: f.itemName,
         foodName: f.foodName,
         fiberG: roundFiber(f.fiberG),
-        sourceLabel: '',
+        sourceLabel: 'Quick fiber',
       });
     });
 
     state.entries.forEach((entry) => {
       const f = entry.factors || {};
-      if (f.food && typeof f.food.fiberG === 'number' && Number.isFinite(f.food.fiberG) && f.food.fiberG > 0) {
-        items.push({
-          id: entry.id,
-          sourceType: 'glucose-food',
-          timestamp: getFactorOccurredAt(entry, 'food') ?? entry.timestamp,
-          foodName: f.food.note || 'Meal logged',
-          fiberG: roundFiber(f.food.fiberG),
-          sourceLabel: 'Meal log',
-        });
+      if (f.food) {
+        const foodTs = getFactorOccurredAt(entry, 'food') ?? entry.timestamp;
+        if (Array.isArray(f.food.items) && f.food.items.length > 0) {
+          f.food.items.forEach((it, idx) => {
+            if (typeof it?.fiberG === 'number' && Number.isFinite(it.fiberG) && it.fiberG > 0) {
+              items.push({
+                id: entry.id,
+                itemIdx: idx,
+                sourceType: 'glucose-food-item',
+                timestamp: foodTs,
+                foodName: it.foodName || formatFiberDisplayName(it.quantity, it.unit, it.itemName),
+                fiberG: roundFiber(it.fiberG),
+                sourceLabel: 'Meal log',
+              });
+            }
+          });
+        } else if (typeof f.food.fiberG === 'number' && Number.isFinite(f.food.fiberG) && f.food.fiberG > 0) {
+          items.push({
+            id: entry.id,
+            itemIdx: -1,
+            sourceType: 'glucose-food',
+            timestamp: foodTs,
+            foodName: f.food.note || 'Meal logged',
+            fiberG: roundFiber(f.food.fiberG),
+            sourceLabel: 'Meal log',
+          });
+        }
       }
-      if (f.bedtimeSnack && typeof f.bedtimeSnack.fiberG === 'number' && Number.isFinite(f.bedtimeSnack.fiberG) && f.bedtimeSnack.fiberG > 0) {
-        items.push({
-          id: entry.id,
-          sourceType: 'glucose-snack',
-          timestamp: getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp,
-          foodName: f.bedtimeSnack.note || 'Bedtime snack',
-          fiberG: roundFiber(f.bedtimeSnack.fiberG),
-          sourceLabel: 'Bedtime snack',
-        });
+      if (f.bedtimeSnack) {
+        const snackTs = getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp;
+        if (Array.isArray(f.bedtimeSnack.items) && f.bedtimeSnack.items.length > 0) {
+          f.bedtimeSnack.items.forEach((it, idx) => {
+            if (typeof it?.fiberG === 'number' && Number.isFinite(it.fiberG) && it.fiberG > 0) {
+              items.push({
+                id: entry.id,
+                itemIdx: idx,
+                sourceType: 'glucose-snack-item',
+                timestamp: snackTs,
+                foodName: it.foodName || formatFiberDisplayName(it.quantity, it.unit, it.itemName),
+                fiberG: roundFiber(it.fiberG),
+                sourceLabel: 'Bedtime snack',
+              });
+            }
+          });
+        } else if (typeof f.bedtimeSnack.fiberG === 'number' && Number.isFinite(f.bedtimeSnack.fiberG) && f.bedtimeSnack.fiberG > 0) {
+          items.push({
+            id: entry.id,
+            itemIdx: -1,
+            sourceType: 'glucose-snack',
+            timestamp: snackTs,
+            foodName: f.bedtimeSnack.note || 'Bedtime snack',
+            fiberG: roundFiber(f.bedtimeSnack.fiberG),
+            sourceLabel: 'Bedtime snack',
+          });
+        }
       }
     });
 
@@ -3563,7 +4269,7 @@
     if (todayItems.length === 0) {
       el.fiberTodayList.innerHTML = `
         <div class="log-empty">
-          No fiber items logged today yet. Add a food above or save a meal with fiber in Quick Log.
+          No fiber items logged today yet. Log a Meal or Bedtime Snack in Quick Log to track daily fiber.
         </div>
       `;
     } else {
@@ -3571,6 +4277,7 @@
         .map((item) => {
           const timeStr = formatShortTime(item.timestamp);
           const metaParts = [timeStr, item.sourceLabel].filter(Boolean).join(' · ');
+          const idxAttr = item.itemIdx >= 0 ? ` data-item-idx="${item.itemIdx}"` : '';
           return `
             <div class="fiber-item">
               <div class="fiber-item-main">
@@ -3580,10 +4287,10 @@
               <div class="fiber-item-right">
                 <span class="fiber-item-grams tabular">${item.fiberG} g</span>
                 <div class="fiber-item-actions">
-                  <button type="button" class="btn btn-secondary btn-sm" data-fiber-action="edit" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}">
+                  <button type="button" class="btn btn-secondary btn-sm" data-fiber-action="edit" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}"${idxAttr}>
                     Edit
                   </button>
-                  <button type="button" class="btn btn-danger-outline btn-sm" data-fiber-action="delete" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}">
+                  <button type="button" class="btn btn-danger-outline btn-sm" data-fiber-action="delete" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}"${idxAttr}>
                     Delete
                   </button>
                 </div>
@@ -3656,7 +4363,24 @@
     const templates = [
       { d: 6, h: 7, m: 15, g: 94, ctx: 'Fasting', factors: {} },
       { d: 6, h: 8, m: 0, g: null, ctx: 'Before Meal', factors: {} },
-      { d: 6, h: 9, m: 45, g: 146, ctx: 'After Meal', offsetMin: 105, factors: { food: { note: 'Steel-cut oats & blueberries', fiberG: 6.5 } } },
+      {
+        d: 6,
+        h: 9,
+        m: 45,
+        g: 146,
+        ctx: 'After Meal',
+        offsetMin: 105,
+        factors: {
+          food: {
+            note: '1 cup Steel-cut oats, 0.5 cup Blueberries',
+            fiberG: 6.8,
+            items: [
+              { quantity: 1, unit: 'cup', itemName: 'Steel-cut oats', foodName: '1 cup Steel-cut oats', fiberG: 5.0 },
+              { quantity: 0.5, unit: 'cup', itemName: 'Blueberries', foodName: '0.5 cup Blueberries', fiberG: 1.8 },
+            ],
+          },
+        },
+      },
       { d: 6, h: 17, m: 10, g: 118, ctx: 'Before Exercise', factors: {} },
       { d: 6, h: 18, m: 5, g: 96, ctx: 'After Exercise', offsetMin: 20, factors: { exercise: { type: 'Cardio', intensity: 'Moderate', durationMin: 35, note: 'Neighborhood walk' } } },
       { d: 6, h: 22, m: 15, g: 108, ctx: 'Before Bed', factors: {} },
@@ -3668,7 +4392,7 @@
       { d: 5, h: 22, m: 30, g: 114, ctx: 'Before Bed', factors: {} },
 
       { d: 4, h: 7, m: 20, g: 91, ctx: 'Fasting', factors: {} },
-      { d: 4, h: 11, m: 15, g: null, ctx: 'Medication', offsetMin: 0, factors: { otcMeds: { note: 'Ibuprofen 200mg' } }, states: ['Headache'] },
+      { d: 4, h: 11, m: 15, g: null, ctx: 'Activity / Meds', offsetMin: 0, factors: { otcMeds: { note: 'Ibuprofen 200mg' } }, states: ['Headache'] },
       { d: 4, h: 13, m: 0, g: 119, ctx: 'Medication', offsetMin: 105, factors: { otcMeds: { note: 'Ibuprofen 200mg' } } },
       { d: 4, h: 15, m: 0, g: 151, ctx: 'After Meal', offsetMin: 120, factors: { food: { note: 'Salmon quinoa bowl', fiberG: 7.5 } } },
       { d: 4, h: 18, m: 30, g: 128, ctx: 'Before Exercise', factors: {} },
@@ -3684,17 +4408,66 @@
       { d: 2, h: 7, m: 25, g: 101, ctx: 'Fasting', factors: {}, states: ['Poor Sleep'] },
       { d: 2, h: 12, m: 20, g: 107, ctx: 'Before Meal', factors: {} },
       { d: 2, h: 14, m: 0, g: 124, ctx: 'After Meal', offsetMin: 100, factors: { food: { note: 'Chicken Caesar salad', fiberG: 3.0 } } },
-      { d: 2, h: 17, m: 30, g: null, ctx: 'After Exercise', offsetMin: 15, factors: { exercise: { type: 'Strength', intensity: 'Low', durationMin: 25, note: 'Mobility & core' } } },
-      { d: 2, h: 21, m: 45, g: 112, ctx: 'Bedtime Snack', snackTime: '21:30', snackNote: 'Apple & almond butter', snackFiberG: 6.0 },
+      { d: 2, h: 17, m: 30, g: null, ctx: 'Activity / Meds', offsetMin: 0, factors: { exercise: { type: 'Strength', intensity: 'Low', durationMin: 25, note: 'Mobility & core' } } },
+      {
+        d: 2,
+        h: 21,
+        m: 45,
+        g: null,
+        ctx: 'Bedtime Snack',
+        snackTime: '21:30',
+        snackNote: '1 piece Apple, 2 tbsp Almond butter',
+        snackFiberG: 7.7,
+        snackItems: [
+          { quantity: 1, unit: 'piece', itemName: 'Apple', foodName: '1 piece Apple', fiberG: 4.4 },
+          { quantity: 2, unit: 'tbsp', itemName: 'Almond butter', foodName: '2 tbsp Almond butter', fiberG: 3.3 },
+        ],
+      },
 
       { d: 1, h: 7, m: 10, g: 93, ctx: 'Fasting', factors: {} },
       { d: 1, h: 13, m: 10, g: 112, ctx: 'Before Meal', factors: {} },
       { d: 1, h: 15, m: 0, g: 162, ctx: 'After Meal', offsetMin: 110, factors: { food: { note: 'Burrito bowl with black beans', fiberG: 12.0 } } },
       { d: 1, h: 18, m: 0, g: 131, ctx: 'Before Exercise', factors: {} },
       { d: 1, h: 19, m: 0, g: 99, ctx: 'After Exercise', offsetMin: 20, factors: { exercise: { type: 'Strength', intensity: 'Moderate', durationMin: 40, note: 'Upper body weights' } } },
+      {
+        d: 1,
+        h: 20,
+        m: 15,
+        g: null,
+        ctx: 'Meal',
+        mealTime: '20:15',
+        factors: {
+          food: {
+            note: '1 cup Lentils, 1 cup Broccoli',
+            fiberG: 20.7,
+            items: [
+              { quantity: 1, unit: 'cup', itemName: 'Lentils', foodName: '1 cup Lentils', fiberG: 15.6 },
+              { quantity: 1, unit: 'cup', itemName: 'Broccoli', foodName: '1 cup Broccoli', fiberG: 5.1 },
+            ],
+          },
+        },
+      },
 
-      { d: 0, h: 7, m: 15, g: 95, ctx: 'Fasting', factors: {} },
-      { d: 0, h: 10, m: 0, g: 138, ctx: 'After Meal', offsetMin: 120, factors: { food: { note: 'Greek yogurt, walnuts, chia', fiberG: 6.0 } } },
+      { d: 0, h: 7, m: 15, g: 92, ctx: 'Fasting', factors: {} },
+      {
+        d: 0,
+        h: 10,
+        m: 0,
+        g: 138,
+        ctx: 'After Meal',
+        offsetMin: 120,
+        factors: {
+          food: {
+            note: 'Greek yogurt, 1 oz Walnuts, 1 tbsp Chia seeds',
+            fiberG: 6.0,
+            items: [
+              { quantity: 1, unit: 'serving', itemName: 'Greek yogurt', foodName: 'Greek yogurt', fiberG: 0.0 },
+              { quantity: 1, unit: 'oz', itemName: 'Walnuts', foodName: '1 oz Walnuts', fiberG: 1.9 },
+              { quantity: 1, unit: 'tbsp', itemName: 'Chia seeds', foodName: '1 tbsp Chia seeds', fiberG: 4.1 },
+            ],
+          },
+        },
+      },
       { d: 0, h: 12, m: 45, g: 109, ctx: 'Medication', offsetMin: 60, factors: { otcMeds: { note: 'Daily allergy tablet (loratadine)' } } },
     ];
 
@@ -3704,15 +4477,18 @@
         const schema = getContextSchema(t.ctx);
         let factors = {};
         let contextDetails = null;
+        let entryTs = ts;
 
         if (t.snackTime) {
           const snackTs = resolveBedtimeSnackTimestamp(ts, t.snackTime);
+          if (t.g === null) entryTs = snackTs;
           factors = {
             bedtimeSnack: {
               time: t.snackTime,
               timestamp: snackTs,
               occurredAt: snackTs,
               note: t.snackNote || 'Bedtime snack',
+              ...(Array.isArray(t.snackItems) ? { items: t.snackItems } : {}),
               ...(typeof t.snackFiberG === 'number' ? { fiberG: t.snackFiberG } : {}),
             },
           };
@@ -3720,7 +4496,11 @@
           const offsetMin = typeof t.offsetMin === 'number' ? t.offsetMin : 0;
           const factorOccurredAt = ts - offsetMin * 60000;
           if (t.factors?.food) {
-            factors.food = { ...t.factors.food, occurredAt: factorOccurredAt };
+            factors.food = {
+              ...t.factors.food,
+              occurredAt: factorOccurredAt,
+              ...(t.mealTime ? { time: t.mealTime } : {}),
+            };
           }
           if (t.factors?.exercise) {
             factors.exercise = { ...t.factors.exercise, occurredAt: factorOccurredAt };
@@ -3741,8 +4521,8 @@
         }
 
         entries.push({
-          id: `sample-${idx}-${ts}`,
-          timestamp: ts,
+          id: `sample-${idx}-${entryTs}`,
+          timestamp: entryTs,
           glucoseMgDl: t.g,
           context: t.ctx,
           contextDetails,
@@ -3951,7 +4731,6 @@
     state.inspectedId = null;
     state.inspectedFactor = null;
     resetForm();
-    resetFiberForm();
     saveEntries();
     saveFiberEntries();
     renderAll();
