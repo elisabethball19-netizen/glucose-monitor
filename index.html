@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=27" />
+    <link rel="stylesheet" href="./styles.css?v=29" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -35,8 +35,7 @@
         <nav class="desktop-nav" aria-label="Primary sections">
           <a href="#log-section" class="nav-link">Log Entry</a>
           <a href="#chart-section" class="nav-link">Correlation</a>
-          <a href="#fiber-section" class="nav-link">Fiber</a>
-          <a href="#recent-section" class="nav-link">Recent Logs</a>
+          <a href="#recent-section" class="nav-link">History</a>
           <a href="#data-section" class="nav-link">Data &amp; Backup</a>
         </nav>
 
@@ -44,9 +43,6 @@
           <button type="button" id="install-app-btn" class="btn btn-secondary" hidden>
             Install App
           </button>
-          <a href="#log-section" id="quick-jump-log" class="btn btn-primary">
-            + Log
-          </a>
         </div>
       </div>
     </header>
@@ -81,13 +77,68 @@
           <span id="kpi-tir-meta" class="summary-sub">0 readings in range</span>
         </div>
 
-        <div class="summary-card">
-          <span class="summary-label">Logged Factors</span>
-          <div class="summary-value-row">
-            <span id="kpi-factors-value" class="summary-value tabular">0</span>
-            <span class="summary-unit">events</span>
+        <div id="kpi-fiber-card" class="summary-card summary-card-fiber">
+          <div class="kpi-fiber-head">
+            <span class="summary-label">Today&apos;s Fiber</span>
+            <div class="kpi-fiber-head-actions">
+              <button
+                type="button"
+                id="kpi-fiber-edit-btn"
+                class="kpi-action-btn"
+                aria-expanded="false"
+                aria-controls="kpi-fiber-inline-wrap"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                id="kpi-fiber-goal-save"
+                class="kpi-action-btn kpi-action-save"
+                hidden
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                id="kpi-fiber-goal-cancel"
+                class="kpi-action-btn kpi-action-cancel"
+                aria-label="Cancel editing daily fiber goal"
+                hidden
+              >
+                &#10005;
+              </button>
+            </div>
           </div>
-          <span id="kpi-factors-meta" class="summary-sub">Food, snack, exercise, meds, states</span>
+          <div class="summary-value-row kpi-fiber-value-row">
+            <span id="kpi-fiber-value" class="summary-value tabular">0g</span>
+            <span class="summary-unit kpi-fiber-slash">/</span>
+            <button
+              type="button"
+              id="kpi-fiber-target"
+              class="kpi-fiber-target-btn tabular"
+              aria-label="Edit daily fiber goal"
+            >
+              30g
+            </button>
+            <span id="kpi-fiber-inline-wrap" class="kpi-fiber-inline-wrap" hidden>
+              <input
+                id="kpi-fiber-goal-input"
+                type="number"
+                inputmode="decimal"
+                min="5"
+                max="150"
+                step="1"
+                value="30"
+                class="text-input mono-input kpi-fiber-inline-input"
+                aria-label="Daily fiber target in grams"
+              />
+              <span class="summary-unit">g</span>
+            </span>
+          </div>
+          <div class="kpi-fiber-track" aria-hidden="true">
+            <div id="kpi-fiber-fill" class="kpi-fiber-fill" style="width: 0%;"></div>
+          </div>
+          <span id="kpi-fiber-meta" class="summary-sub">30g left</span>
         </div>
       </section>
 
@@ -491,6 +542,7 @@
                 <button type="button" class="range-btn is-selected" data-range="7">7D</button>
                 <button type="button" class="range-btn" data-range="14">14D</button>
                 <button type="button" class="range-btn" data-range="30">30D</button>
+                <button type="button" class="range-btn" data-range="90">90D</button>
                 <button type="button" class="range-btn" data-range="all">All</button>
               </div>
 
@@ -521,8 +573,16 @@
               <span class="line-swatch swatch-fasting" aria-hidden="true"></span>
               Fasting
             </button>
+            <button type="button" class="overlay-toggle is-active" data-overlay="rollingAvg" aria-pressed="true">
+              <span class="line-swatch swatch-rolling" aria-hidden="true"></span>
+              Trend Avg
+            </button>
             <span class="overlay-divider" aria-hidden="true"></span>
             <span class="overlay-label">Factors:</span>
+            <button type="button" class="overlay-toggle is-active" data-overlay="dailyFiber" aria-pressed="true">
+              <span class="factor-swatch swatch-daily-fiber" aria-hidden="true"></span>
+              Daily Fiber
+            </button>
             <button type="button" class="overlay-toggle is-active" data-overlay="exercise" aria-pressed="true">
               <span class="factor-swatch swatch-exercise" aria-hidden="true"></span>
               Exercise
@@ -630,7 +690,7 @@
       <section id="recent-section" class="panel" aria-labelledby="recent-heading">
         <div class="panel-header">
           <div>
-            <h2 id="recent-heading" class="panel-title">Recent Log</h2>
+            <h2 id="recent-heading" class="panel-title">History</h2>
             <p id="recent-count-label" class="panel-subtitle">0 stored entries</p>
           </div>
           <div class="recent-controls">
@@ -684,7 +744,6 @@
     <nav class="mobile-bottom-nav" aria-label="Mobile quick navigation">
       <a href="#log-section" class="mobile-nav-item">Log</a>
       <a href="#chart-section" class="mobile-nav-item">Chart</a>
-      <a href="#fiber-section" class="mobile-nav-item">Fiber</a>
       <a href="#recent-section" class="mobile-nav-item">History</a>
       <a href="#data-section" class="mobile-nav-item">Backup</a>
     </nav>
@@ -709,7 +768,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=27" defer></script>
-    <script src="./app.js?v=27" defer></script>
+    <script src="./fiber-dictionary.js?v=29" defer></script>
+    <script src="./app.js?v=29" defer></script>
   </body>
 </html>

@@ -10,10 +10,12 @@
   const FIBER_GOAL_KEY = 'glycotrace_fiber_goal_v1';
   const PERSONAL_FIBER_KEY = 'glycotrace_personal_fiber_v1';
   const CHART_PREFS_KEY = 'glycotrace_chart_prefs_v1';
-  const VALID_CHART_RANGES = ['7', '14', '30', 'all'];
+  const VALID_CHART_RANGES = ['7', '14', '30', '90', 'all'];
   const CHART_OVERLAY_KEYS = [
     'daytime',
     'fasting',
+    'rollingAvg',
+    'dailyFiber',
     'exercise',
     'food',
     'bedtimeSnack',
@@ -186,11 +188,13 @@
     },
     exerciseType: 'Cardio',
     exerciseIntensity: 'Moderate',
-    chartRange: '7', // '7' | '14' | '30' | 'all'
+    chartRange: '7', // '7' | '14' | '30' | '90' | 'all'
     chartContext: 'all',
     chartOverlays: {
       daytime: true,
       fasting: true,
+      rollingAvg: true,
+      dailyFiber: true,
       exercise: true,
       food: true,
       bedtimeSnack: true,
@@ -200,6 +204,10 @@
     },
     inspectedId: null,
     inspectedFactor: null,
+    inspectedFiberDay: null,
+    inlineEditEntryId: null,
+    inlineEditDraft: null,
+    pendingDeleteId: null,
     searchQuery: '',
     undoSnapshot: null,
     undoTimer: null,
@@ -219,8 +227,16 @@
     kpiTirLabel: document.getElementById('kpi-tir-label'),
     kpiTirVal: document.getElementById('kpi-tir-value'),
     kpiTirMeta: document.getElementById('kpi-tir-meta'),
-    kpiFactorsVal: document.getElementById('kpi-factors-value'),
-    kpiFactorsMeta: document.getElementById('kpi-factors-meta'),
+    kpiFiberCard: document.getElementById('kpi-fiber-card'),
+    kpiFiberEditBtn: document.getElementById('kpi-fiber-edit-btn'),
+    kpiFiberValue: document.getElementById('kpi-fiber-value'),
+    kpiFiberTarget: document.getElementById('kpi-fiber-target'),
+    kpiFiberInlineWrap: document.getElementById('kpi-fiber-inline-wrap'),
+    kpiFiberFill: document.getElementById('kpi-fiber-fill'),
+    kpiFiberMeta: document.getElementById('kpi-fiber-meta'),
+    kpiFiberGoalInput: document.getElementById('kpi-fiber-goal-input'),
+    kpiFiberGoalSave: document.getElementById('kpi-fiber-goal-save'),
+    kpiFiberGoalCancel: document.getElementById('kpi-fiber-goal-cancel'),
     entryForm: document.getElementById('entry-form'),
     logModeBtns: document.querySelectorAll('.log-mode-btn'),
     editingId: document.getElementById('editing-id'),
@@ -1056,13 +1072,80 @@
 
   // --- Event Bindings ---
   function bindEvents() {
-    const quickJumpBtn = document.getElementById('quick-jump-log');
-    if (quickJumpBtn) {
-      quickJumpBtn.addEventListener('click', () => {
-        if (state.logMode === 'reading') {
-          setTimeout(() => el.glucoseInput.focus(), 100);
+    if (el.kpiFiberEditBtn && el.kpiFiberInlineWrap) {
+      const openKpiFiberEditor = () => {
+        if (el.kpiFiberTarget) el.kpiFiberTarget.hidden = true;
+        el.kpiFiberInlineWrap.hidden = false;
+        el.kpiFiberEditBtn.hidden = true;
+        el.kpiFiberEditBtn.setAttribute('aria-expanded', 'true');
+        if (el.kpiFiberGoalSave) el.kpiFiberGoalSave.hidden = false;
+        if (el.kpiFiberGoalCancel) el.kpiFiberGoalCancel.hidden = false;
+        if (el.kpiFiberGoalInput) {
+          el.kpiFiberGoalInput.classList.remove('is-invalid');
+          el.kpiFiberGoalInput.value = String(state.fiberGoalG || DEFAULT_FIBER_GOAL_G);
+          el.kpiFiberGoalInput.focus();
+          if (typeof el.kpiFiberGoalInput.select === 'function') el.kpiFiberGoalInput.select();
         }
-      });
+      };
+      const closeKpiFiberEditor = () => {
+        el.kpiFiberInlineWrap.hidden = true;
+        if (el.kpiFiberTarget) el.kpiFiberTarget.hidden = false;
+        if (el.kpiFiberGoalSave) el.kpiFiberGoalSave.hidden = true;
+        if (el.kpiFiberGoalCancel) el.kpiFiberGoalCancel.hidden = true;
+        el.kpiFiberEditBtn.hidden = false;
+        el.kpiFiberEditBtn.setAttribute('aria-expanded', 'false');
+        if (el.kpiFiberGoalInput) el.kpiFiberGoalInput.classList.remove('is-invalid');
+        if (el.kpiFiberMeta) el.kpiFiberMeta.className = 'summary-sub';
+        renderSummary();
+      };
+      const saveKpiFiberGoal = () => {
+        const parsed = Number(el.kpiFiberGoalInput?.value);
+        if (!Number.isFinite(parsed) || parsed < 5 || parsed > 150) {
+          if (el.kpiFiberGoalInput) {
+            el.kpiFiberGoalInput.classList.add('is-invalid');
+            el.kpiFiberGoalInput.focus();
+          }
+          if (el.kpiFiberMeta) {
+            el.kpiFiberMeta.textContent = 'Enter 5–150 g';
+            el.kpiFiberMeta.className = 'summary-sub status-danger';
+          }
+          return;
+        }
+        state.fiberGoalG = roundFiber(parsed);
+        saveFiberGoal();
+        if (el.fiberGoalInput) el.fiberGoalInput.value = String(state.fiberGoalG);
+        closeKpiFiberEditor();
+        renderFiberSection();
+        renderChart({ preserveScroll: true });
+      };
+
+      el.kpiFiberEditBtn.addEventListener('click', openKpiFiberEditor);
+      if (el.kpiFiberTarget) {
+        el.kpiFiberTarget.addEventListener('click', openKpiFiberEditor);
+      }
+      if (el.kpiFiberGoalSave) {
+        el.kpiFiberGoalSave.addEventListener('click', saveKpiFiberGoal);
+      }
+      if (el.kpiFiberGoalCancel) {
+        el.kpiFiberGoalCancel.addEventListener('click', closeKpiFiberEditor);
+      }
+      if (el.kpiFiberGoalInput) {
+        el.kpiFiberGoalInput.addEventListener('input', () => {
+          if (el.kpiFiberGoalInput.classList.contains('is-invalid')) {
+            el.kpiFiberGoalInput.classList.remove('is-invalid');
+            renderSummary();
+          }
+        });
+        el.kpiFiberGoalInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            saveKpiFiberGoal();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeKpiFiberEditor();
+          }
+        });
+      }
     }
 
     el.logModeBtns.forEach((btn) => {
@@ -1321,7 +1404,9 @@
         if (Number.isFinite(parsed) && parsed >= 5 && parsed <= 150) {
           state.fiberGoalG = roundFiber(parsed);
           saveFiberGoal();
+          renderSummary();
           renderFiberSection();
+          renderChart({ preserveScroll: true });
         }
       };
       el.fiberGoalInput.addEventListener('input', updateGoal);
@@ -1355,6 +1440,7 @@
         saveChartPrefs();
         state.inspectedId = null;
         state.inspectedFactor = null;
+        state.inspectedFiberDay = null;
         renderChart();
         renderSummary();
       });
@@ -1374,6 +1460,7 @@
       saveChartPrefs();
       state.inspectedId = null;
       state.inspectedFactor = null;
+      state.inspectedFiberDay = null;
       renderChart();
       renderSummary();
     });
@@ -1394,6 +1481,8 @@
             }
           }
           renderSummary();
+        } else if (key === 'dailyFiber' && !next) {
+          state.inspectedFiberDay = null;
         } else if (!next && state.inspectedFactor === key) {
           state.inspectedId = null;
           state.inspectedFactor = null;
@@ -1438,17 +1527,9 @@
       renderRecentList();
     });
 
-    el.recentLogList.addEventListener('click', (e) => {
-      const editBtn = e.target.closest('[data-action="edit"]');
-      if (editBtn) {
-        startEditEntry(editBtn.dataset.id);
-        return;
-      }
-      const delBtn = e.target.closest('[data-action="delete"]');
-      if (delBtn) {
-        deleteEntry(delBtn.dataset.id);
-      }
-    });
+    el.recentLogList.addEventListener('click', handleRecentListClick);
+    el.recentLogList.addEventListener('input', handleRecentListInput);
+    el.recentLogList.addEventListener('change', handleRecentListChange);
 
     el.loadSampleBtn.addEventListener('click', handleLoadSampleWeek);
     el.exportJsonBtn.addEventListener('click', handleExportJson);
@@ -3528,22 +3609,34 @@
         : '0 readings in range';
     }
 
-    const factorCount = windowEntries.reduce((acc, e) => {
-      const f = e.factors || {};
-      const stateCount = getEntryStates(e).length;
-      return (
-        acc +
-        (f.food ? 1 : 0) +
-        (f.bedtimeSnack ? 1 : 0) +
-        (f.exercise ? 1 : 0) +
-        (f.otcMeds ? 1 : 0) +
-        (f.other ? 1 : 0) +
-        stateCount
-      );
-    }, 0);
-    el.kpiFactorsVal.textContent = String(factorCount);
-    el.kpiFactorsMeta.textContent =
-      state.chartRange === 'all' ? 'All entries' : `${state.chartRange}d window`;
+    const todayKey = getLocalDayKey(Date.now());
+    const todayFiberTotal = roundFiber(
+      getUnifiedFiberItems()
+        .filter((item) => getLocalDayKey(item.timestamp) === todayKey)
+        .reduce((sum, item) => sum + item.fiberG, 0),
+    );
+    const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
+    const fiberPct = goal > 0 ? Math.min(100, Math.round((todayFiberTotal / goal) * 100)) : 0;
+    const fiberDiff = roundFiber(goal - todayFiberTotal);
+
+    if (el.kpiFiberValue) el.kpiFiberValue.textContent = `${todayFiberTotal}g`;
+    if (el.kpiFiberTarget) el.kpiFiberTarget.textContent = `${goal}g`;
+    if (el.kpiFiberFill) {
+      el.kpiFiberFill.style.width = `${fiberPct}%`;
+      el.kpiFiberFill.classList.toggle('is-goal-met', todayFiberTotal >= goal);
+    }
+    if (el.kpiFiberMeta && !el.kpiFiberGoalInput?.classList.contains('is-invalid')) {
+      el.kpiFiberMeta.className = 'summary-sub';
+      el.kpiFiberMeta.textContent =
+        fiberDiff > 0
+          ? `${fiberDiff}g left today`
+          : fiberDiff === 0
+            ? 'Goal reached'
+            : `+${roundFiber(-fiberDiff)}g over goal`;
+    }
+    if (el.kpiFiberGoalInput && (!el.kpiFiberInlineWrap || el.kpiFiberInlineWrap.hidden)) {
+      el.kpiFiberGoalInput.value = String(goal);
+    }
   }
 
   function getEntryStates(entry) {
@@ -3692,6 +3785,20 @@
   }
 
   // --- SVG Correlation Timeline Chart ---
+  function getDailyFiberTotalsMap() {
+    const totals = new Map();
+    const allItems = getUnifiedFiberItems();
+    allItems.forEach((item) => {
+      const key = getLocalDayKey(item.timestamp);
+      const prev = totals.get(key) || { total: 0, count: 0, items: [] };
+      prev.total = roundFiber(prev.total + item.fiberG);
+      prev.count += 1;
+      prev.items.push(item);
+      totals.set(key, prev);
+    });
+    return totals;
+  }
+
   function renderChart(options = {}) {
     const preserveScroll = Boolean(options?.preserveScroll);
     const svg = el.correlationSvg;
@@ -3705,13 +3812,16 @@
       { key: 'other', label: 'Other', color: '#64748b' },
     ].filter((lane) => state.chartOverlays[lane.key]);
 
+    const showDailyFiber = Boolean(state.chartOverlays.dailyFiber);
     const containerW = Math.max(300, Math.round(el.chartContainer?.clientWidth || 0));
-    const laneTopOffset = 22;
-    const laneHeight = 24;
-    const xAxisSpace = 30;
     const plotH = 264;
     const padTop = 24;
-    const padBottom = Math.max(62, laneTopOffset + activeLanes.length * laneHeight + xAxisSpace);
+    const fiberTrackGap = showDailyFiber ? 30 : 0;
+    const fiberTrackH = showDailyFiber ? 58 : 0;
+    const laneTopOffset = showDailyFiber ? fiberTrackGap + fiberTrackH + 18 : 22;
+    const laneHeight = 24;
+    const xAxisSpace = 30;
+    const padBottom = Math.max(72, laneTopOffset + activeLanes.length * laneHeight + xAxisSpace);
     const height = padTop + plotH + padBottom;
 
     if (entries.length === 0) {
@@ -3729,7 +3839,7 @@
           No entries match the active filters.
         </text>
       `;
-      renderInspector(null, null);
+      renderInspector(null, null, null);
       return;
     }
 
@@ -3749,11 +3859,11 @@
     const xMin = Math.min(...plottedTimestamps);
     const xMax = Math.max(xMin + 3600000, ...plottedTimestamps);
     const actualSpanDays = Math.max(1, (xMax - xMin) / 86400000);
-    const pxPerDay = 104;
-    const minPlotW = Math.min(11500, Math.max(220, Math.round(actualSpanDays * pxPerDay)));
+    const pxPerDay = 98;
+    const minPlotW = Math.min(12000, Math.max(220, Math.round(actualSpanDays * pxPerDay)));
     const padLeft = 84;
-    const isHorizScrollable = padLeft + minPlotW + 44 > containerW;
-    const padRight = isHorizScrollable ? 90 : 44;
+    const isHorizScrollable = padLeft + minPlotW + (showDailyFiber ? 68 : 44) > containerW;
+    const padRight = isHorizScrollable ? 90 : showDailyFiber ? 68 : 44;
     const width = Math.max(containerW, padLeft + minPlotW + padRight);
     const pad = {
       top: padTop,
@@ -3795,44 +3905,48 @@
 
     // Vertical Day Gridlines & X-Axis Time Labels
     const xLabelY = height - 8;
-    if (actualSpanDays <= 45) {
+    const calendarDays = [];
+    {
       const startDay = new Date(xMin);
       startDay.setHours(0, 0, 0, 0);
       const endMidnight = new Date(xMax);
       endMidnight.setHours(0, 0, 0, 0);
-      let lastLabelX = -999;
-
       for (
         let cur = new Date(startDay.getTime());
         cur.getTime() <= endMidnight.getTime() + 86400000;
         cur.setDate(cur.getDate() + 1)
       ) {
-        const midnightTs = cur.getTime();
-        if (midnightTs > xMin && midnightTs < xMax) {
-          const gx = toX(midnightTs);
+        const noonDate = new Date(cur.getTime());
+        noonDate.setHours(12, 0, 0, 0);
+        if (noonDate.getTime() >= xMin - 43200000 && noonDate.getTime() <= xMax + 43200000) {
+          calendarDays.push({
+            dayStartTs: cur.getTime(),
+            noonTs: noonDate.getTime(),
+            dayKey: getLocalDayKey(noonDate.getTime()),
+            label: cur.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+          });
+        }
+      }
+    }
+
+    if (actualSpanDays <= 95) {
+      let lastLabelX = -999;
+      calendarDays.forEach((dInfo) => {
+        if (dInfo.dayStartTs > xMin && dInfo.dayStartTs < xMax) {
+          const gx = toX(dInfo.dayStartTs);
           parts.push(
             `<line x1="${gx.toFixed(1)}" y1="${pad.top}" x2="${gx.toFixed(1)}" y2="${pad.top + plotH}" stroke="#f1f5f9" stroke-width="1" />`,
           );
         }
-
-        const noonDate = new Date(cur.getTime());
-        noonDate.setHours(12, 0, 0, 0);
-        const noonTs = noonDate.getTime();
-        if (noonTs >= xMin - 43200000 && noonTs <= xMax + 43200000) {
-          const rawX = toX(Math.max(xMin, Math.min(xMax, noonTs)));
-          const labelX = Math.max(pad.left + 22, Math.min(pad.left + plotW - 22, rawX));
-          if (labelX - lastLabelX >= 62) {
-            const label = cur.toLocaleDateString(undefined, {
-              month: 'short',
-              day: 'numeric',
-            });
-            parts.push(
-              `<text x="${labelX.toFixed(1)}" y="${xLabelY}" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600" font-family="ui-monospace, monospace">${label}</text>`,
-            );
-            lastLabelX = labelX;
-          }
+        const rawX = toX(Math.max(xMin, Math.min(xMax, dInfo.noonTs)));
+        const labelX = Math.max(pad.left + 22, Math.min(pad.left + plotW - 22, rawX));
+        if (labelX - lastLabelX >= 68) {
+          parts.push(
+            `<text x="${labelX.toFixed(1)}" y="${xLabelY}" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600" font-family="ui-monospace, monospace">${dInfo.label}</text>`,
+          );
+          lastLabelX = labelX;
         }
-      }
+      });
     } else {
       const tickCount = Math.min(24, Math.max(4, Math.floor(plotW / 120)));
       for (let i = 0; i <= tickCount; i++) {
@@ -3872,6 +3986,64 @@
         `<text x="${pad.left + plotW + 8}" y="${y + 4}" text-anchor="start" fill="#475569" font-size="12" font-weight="600" font-family="ui-monospace, monospace">${tick}</text>`,
       );
     });
+
+    // Daily Total Fiber Bar Chart Track (underneath upper blood sugar chart)
+    const fiberTotalsMap = showDailyFiber ? getDailyFiberTotalsMap() : null;
+    if (showDailyFiber && fiberTotalsMap) {
+      const fiberTop = pad.top + plotH + fiberTrackGap;
+      const fiberBaseY = fiberTop + fiberTrackH;
+      const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
+      let maxDayFiber = goal;
+      calendarDays.forEach((dInfo) => {
+        const rec = fiberTotalsMap.get(dInfo.dayKey);
+        if (rec && rec.total > maxDayFiber) maxDayFiber = rec.total;
+      });
+      const fiberScaleMax = Math.max(goal, maxDayFiber, 20) * 1.15;
+      const goalY = fiberBaseY - (goal / fiberScaleMax) * fiberTrackH;
+
+      parts.push(
+        `<rect x="${pad.left}" y="${fiberTop}" width="${plotW}" height="${fiberTrackH}" rx="4" fill="#f8fafc" />`,
+      );
+      parts.push(
+        `<line x1="${pad.left}" y1="${fiberBaseY}" x2="${pad.left + plotW}" y2="${fiberBaseY}" stroke="#cbd5e1" stroke-width="1" />`,
+      );
+      const goalLabelY = Math.max(fiberTop + 10, Math.min(fiberBaseY - 2, goalY + 4));
+      parts.push(
+        `<line x1="${pad.left}" y1="${goalY.toFixed(1)}" x2="${pad.left + plotW}" y2="${goalY.toFixed(1)}" stroke="#0f766e" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3" />`,
+      );
+      parts.push(
+        `<text x="${pad.left}" y="${fiberTop - 8}" text-anchor="start" fill="#0f766e" font-size="11.5" font-weight="700">Daily Fiber</text>`,
+      );
+      if (isHorizScrollable) {
+        parts.push(
+          `<text x="${pad.left + plotW}" y="${fiberTop - 8}" text-anchor="end" fill="#0f766e" font-size="11.5" font-weight="700">Daily Fiber</text>`,
+        );
+      }
+      parts.push(
+        `<text x="${pad.left + plotW + 8}" y="${goalLabelY.toFixed(1)}" text-anchor="start" fill="#64748b" font-size="10" font-weight="600" font-family="ui-monospace, monospace">${goal}g goal</text>`,
+      );
+
+      const dayPx = plotW / Math.max(1, actualSpanDays);
+      const barW = Math.min(34, Math.max(8, Math.round(dayPx * 0.36)));
+      calendarDays.forEach((dInfo) => {
+        const rec = fiberTotalsMap.get(dInfo.dayKey);
+        if (!rec || rec.total <= 0) return;
+        const rawCenterX = toX(Math.max(xMin, Math.min(xMax, dInfo.noonTs)));
+        const cx = Math.max(pad.left + barW / 2 + 2, Math.min(pad.left + plotW - barW / 2 - 2, rawCenterX));
+        const barH = Math.max(4, Math.round((rec.total / fiberScaleMax) * fiberTrackH));
+        const barY = fiberBaseY - barH;
+        const metGoal = rec.total >= goal;
+        const isBarInspected = state.inspectedFiberDay === dInfo.dayKey;
+        const fillColor = metGoal ? '#15803d' : '#0f766e';
+        parts.push(`
+          <g class="chart-hit-target" data-fiber-day="${escapeHtml(dInfo.dayKey)}" style="cursor:pointer;">
+            <rect x="${(cx - barW / 2).toFixed(1)}" y="${barY.toFixed(1)}" width="${barW}" height="${barH}" rx="3" fill="${fillColor}" fill-opacity="${isBarInspected ? '1' : '0.82'}" ${isBarInspected ? 'stroke="#0f172a" stroke-width="1.5"' : ''} />
+            ${dayPx >= 26 ? `<text x="${cx.toFixed(1)}" y="${Math.max(fiberTop + 10, barY - 3).toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="700" font-family="ui-monospace, monospace">${rec.total}g</text>` : ''}
+            <rect x="${(cx - Math.max(16, barW / 2 + 4)).toFixed(1)}" y="${fiberTop}" width="${Math.max(32, barW + 8)}" height="${fiberTrackH}" fill="transparent" />
+          </g>
+        `);
+      });
+    }
 
     // Factor Track Lanes beneath main chart
     const laneTop = pad.top + plotH + laneTopOffset;
@@ -4055,6 +4227,44 @@
       );
     }
 
+    // Rolling Glucose Average / Baseline Line
+    const rollingByEntryId = new Map();
+    const rollingWindowDays = actualSpanDays > 21 ? 7 : 3;
+    const rollingWindowMs = rollingWindowDays * 86400000;
+    if (state.chartOverlays.rollingAvg && glucosePoints.length >= 2) {
+      const rollingPoints = glucosePoints.map((pt, idx) => {
+        let sum = 0;
+        let cnt = 0;
+        for (let j = idx; j >= 0; j -= 1) {
+          const prev = glucosePoints[j];
+          if (pt.timestamp - prev.timestamp > rollingWindowMs) break;
+          sum += prev.glucoseMgDl;
+          cnt += 1;
+        }
+        const avgVal = cnt > 0 ? sum / cnt : pt.glucoseMgDl;
+        rollingByEntryId.set(pt.id, { avg: Math.round(avgVal), days: rollingWindowDays });
+        return { ts: pt.timestamp, val: avgVal };
+      });
+      const rollingPathD = rollingPoints
+        .map(
+          (rp, i) =>
+            `${i === 0 ? 'M' : 'L'} ${toX(rp.ts).toFixed(1)} ${toY(rp.val).toFixed(1)}`,
+        )
+        .join(' ');
+      parts.push(
+        `<path d="${rollingPathD}" fill="none" stroke="#ea580c" stroke-width="2.75" stroke-opacity="0.88" stroke-linejoin="round" stroke-linecap="round" pointer-events="none" />`,
+      );
+      const lastRp = rollingPoints[rollingPoints.length - 1];
+      const lx = Math.min(pad.left + plotW - 36, toX(lastRp.ts));
+      const ly = Math.max(pad.top + 12, toY(lastRp.val) - 10);
+      parts.push(
+        `<rect x="${(lx - 26).toFixed(1)}" y="${(ly - 12).toFixed(1)}" width="54" height="16" rx="4" fill="#fff7ed" stroke="#fdba74" stroke-width="1" pointer-events="none" />`,
+      );
+      parts.push(
+        `<text x="${(lx + 1).toFixed(1)}" y="${(ly - 1).toFixed(1)}" text-anchor="middle" fill="#c2410c" font-size="10" font-weight="700" font-family="ui-monospace, monospace" pointer-events="none">${rollingWindowDays}d ${Math.round(lastRp.val)}</text>`,
+      );
+    }
+
     // Blood Sugar Point Markers (plotted at entry.timestamp / readingTimestamp)
     glucosePoints.forEach((entry) => {
       const x = toX(entry.timestamp);
@@ -4109,11 +4319,21 @@
 
     svg.querySelectorAll('.chart-hit-target').forEach((node) => {
       const inspectHandler = () => {
+        const fiberDay = node.getAttribute('data-fiber-day');
+        if (fiberDay) {
+          if (state.inspectedFiberDay === fiberDay && !state.inspectedId) return;
+          state.inspectedFiberDay = fiberDay;
+          state.inspectedId = null;
+          state.inspectedFactor = null;
+          renderChart({ preserveScroll: true });
+          return;
+        }
         const id = node.getAttribute('data-entry-id');
         const factorKey = node.getAttribute('data-factor-key') || null;
-        if (!id || (state.inspectedId === id && state.inspectedFactor === factorKey)) return;
+        if (!id || (state.inspectedId === id && state.inspectedFactor === factorKey && !state.inspectedFiberDay)) return;
         state.inspectedId = id;
         state.inspectedFactor = factorKey;
+        state.inspectedFiberDay = null;
         renderChart({ preserveScroll: true });
       };
       node.addEventListener('pointerenter', inspectHandler);
@@ -4124,7 +4344,12 @@
       scrollChartToRecent();
     }
 
-    renderInspector(inspectedEntry, inspectedFactor);
+    const inspectedBaseline = inspectedEntry ? rollingByEntryId.get(inspectedEntry.id) || null : null;
+    const inspectedFiberInfo =
+      showDailyFiber && state.inspectedFiberDay && fiberTotalsMap?.has(state.inspectedFiberDay)
+        ? { dayKey: state.inspectedFiberDay, ...fiberTotalsMap.get(state.inspectedFiberDay) }
+        : null;
+    renderInspector(inspectedEntry, inspectedFactor, inspectedBaseline, inspectedFiberInfo);
   }
 
   function formatSingleFactorDetail(entry, factorKey) {
@@ -4173,11 +4398,37 @@
     return null;
   }
 
-  function renderInspector(entry, factorKey) {
+  function renderInspector(entry, factorKey, baselineInfo = null, fiberDayInfo = null) {
+    if (fiberDayInfo) {
+      const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
+      const diff = roundFiber(goal - fiberDayInfo.total);
+      const goalStatus =
+        diff > 0 ? `${diff}g under ${goal}g goal` : diff === 0 ? `Hit ${goal}g goal` : `+${roundFiber(-diff)}g over ${goal}g goal`;
+      const topFoods = fiberDayInfo.items
+        .slice(0, 4)
+        .map((it) => `${it.foodName} (${it.fiberG}g)`)
+        .join(', ');
+      const dateLabel = new Date(`${fiberDayInfo.dayKey}T12:00:00`).toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      });
+      el.chartInspector.innerHTML = `
+        <div class="inspector-details">
+          <strong>Daily Fiber</strong>
+          <span class="meta-sep">·</span>
+          <span class="tabular"><strong>${fiberDayInfo.total} g</strong> (${escapeHtml(goalStatus)})</span>
+          ${topFoods ? `<span class="meta-sep">·</span><span>${escapeHtml(topFoods)}</span>` : ''}
+        </div>
+        <span class="tabular">${escapeHtml(dateLabel)}</span>
+      `;
+      return;
+    }
+
     if (!entry) {
       el.chartInspector.innerHTML = `
         <span class="inspector-placeholder">
-          Tap or hover any reading point or factor marker on the timeline to inspect details.
+          Tap or hover any reading point, fiber bar, or factor marker on the timeline to inspect details.
         </span>
       `;
       return;
@@ -4240,6 +4491,11 @@
               ? `<strong>Activity / Meds</strong>`
               : `<strong>Factor Log</strong>`;
 
+    const baselineHtml =
+      baselineInfo && typeof entry.glucoseMgDl === 'number'
+        ? `<span class="meta-sep">·</span><span class="tabular">${baselineInfo.days}d Baseline: <strong>${baselineInfo.avg} mg/dL</strong></span>`
+        : '';
+
     const contextLabel =
       isStandaloneMealEntry || isStandaloneSnackEntry || isStandaloneActivityEntry
         ? (entry.contextDetails?.summary || '')
@@ -4299,6 +4555,7 @@
     el.chartInspector.innerHTML = `
       <div class="inspector-details">
         ${glucoseHtml}
+        ${baselineHtml}
         ${contextHtml}
         ${factorHtml}
         ${statesHtml}
@@ -4316,7 +4573,585 @@
     return summary ? `${ctx} (${summary})` : ctx;
   }
 
-  // --- Recent Log List ---
+  // --- History Inline Editing & Deletion ---
+  function createInlineEditDraft(entry) {
+    const f = entry.factors || {};
+    const normCtx = normalizeContextName(entry.context);
+    const isStandaloneMealEntry = normCtx === 'Meal' && typeof entry.glucoseMgDl !== 'number';
+    const isStandaloneSnackEntry = normCtx === 'Bedtime Snack' && typeof entry.glucoseMgDl !== 'number';
+    const displayTs = isStandaloneMealEntry
+      ? (getFactorOccurredAt(entry, 'food') ?? entry.timestamp)
+      : isStandaloneSnackEntry
+        ? (getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp)
+        : entry.timestamp;
+
+    const isSnackEntry = Boolean(f.bedtimeSnack) || normCtx === 'Bedtime Snack';
+    const mealFactor = isSnackEntry ? f.bedtimeSnack : f.food;
+    const hasMealSection = Boolean(f.food || f.bedtimeSnack);
+    const mealItems = buildMealItemsFromFactor(
+      mealFactor,
+      isSnackEntry ? 'Bedtime snack' : 'Meal logged',
+    );
+
+    const cd = entry.contextDetails || {};
+    const timingVal = cd.timingValue !== null && cd.timingValue !== undefined ? String(cd.timingValue) : '';
+    const snackTs = isSnackEntry ? (getFactorOccurredAt(entry, 'bedtimeSnack') ?? displayTs) : displayTs;
+
+    return {
+      id: entry.id,
+      timestampStr: toLocalDateTimeInput(new Date(displayTs)),
+      glucoseStr: typeof entry.glucoseMgDl === 'number' ? String(entry.glucoseMgDl) : '',
+      context: normCtx || '',
+      contextTimingStr: timingVal,
+      contextNote: cd.note || '',
+      hasMeal: hasMealSection,
+      mealKind: isSnackEntry ? 'bedtimeSnack' : 'food',
+      snackTimeStr: isSnackEntry ? (f.bedtimeSnack?.time || toTimeInput(new Date(snackTs))) : '',
+      mealItems,
+      hasExercise: Boolean(f.exercise),
+      exerciseType: normalizeExerciseType(f.exercise?.type),
+      exerciseIntensity: normalizeExerciseIntensity(f.exercise?.intensity),
+      exerciseDurationStr: f.exercise?.durationMin ? String(f.exercise.durationMin) : '30',
+      exerciseNote: f.exercise?.note || '',
+      hasMeds: Boolean(f.otcMeds),
+      medsNote: f.otcMeds?.note || '',
+      hasOther: Boolean(f.other),
+      otherNote: f.other?.note || '',
+      states: getEntryStates(entry),
+      error: '',
+    };
+  }
+
+  function startInlineEdit(entryId) {
+    const entry = state.entries.find((item) => item.id === entryId);
+    if (!entry) return;
+    state.pendingDeleteId = null;
+    state.inlineEditEntryId = entry.id;
+    state.inlineEditDraft = createInlineEditDraft(entry);
+    renderRecentList();
+  }
+
+  function cancelInlineEdit() {
+    state.inlineEditEntryId = null;
+    state.inlineEditDraft = null;
+    renderRecentList();
+  }
+
+  function buildInlineContextOptions(selectedCtx) {
+    const all = [
+      '',
+      ...BUILTIN_CONTEXTS,
+      'Meal',
+      'Activity / Meds',
+      ...state.customFactors.map((cf) => cf.name),
+    ];
+    if (selectedCtx && !all.includes(selectedCtx)) all.push(selectedCtx);
+    return Array.from(new Set(all))
+      .map((ctx) => {
+        const label = ctx || 'None (Factor only)';
+        const selected = ctx === selectedCtx ? ' selected' : '';
+        return `<option value="${escapeHtml(ctx)}"${selected}>${escapeHtml(label)}</option>`;
+      })
+      .join('');
+  }
+
+  function saveInlineEdit() {
+    const draft = state.inlineEditDraft;
+    if (!draft) return;
+    const orig = state.entries.find((e) => e.id === draft.id);
+    if (!orig) {
+      cancelInlineEdit();
+      return;
+    }
+
+    const parsedTs = new Date(draft.timestampStr).getTime();
+    if (!draft.timestampStr || !Number.isFinite(parsedTs)) {
+      draft.error = 'Please set a valid date and time.';
+      renderRecentList();
+      return;
+    }
+
+    let glucoseMgDl = null;
+    const trimmedG = String(draft.glucoseStr ?? '').trim();
+    if (trimmedG !== '') {
+      const gVal = Number(trimmedG);
+      if (!Number.isFinite(gVal) || gVal < 20 || gVal > 600) {
+        draft.error = 'Blood sugar must be between 20 and 600 mg/dL.';
+        renderRecentList();
+        return;
+      }
+      glucoseMgDl = Math.round(gVal);
+    }
+
+    const effectiveContext = normalizeContextName(draft.context);
+    const schema = getContextSchema(effectiveContext);
+
+    let contextDetails = null;
+    let contextTimingMin = null;
+    if (schema?.timingUnit) {
+      const rawTiming = String(draft.contextTimingStr ?? '').trim();
+      if (rawTiming !== '') {
+        const tNum = Number(rawTiming);
+        const maxVal = schema.timingUnit === 'hrs' ? 72 : 720;
+        if (!Number.isFinite(tNum) || tNum < 0 || tNum > maxVal) {
+          draft.error = `Timing must be between 0 and ${maxVal} ${schema.timingUnit}.`;
+          renderRecentList();
+          return;
+        }
+        const cleanVal = Math.round(tNum * 10) / 10;
+        if (schema.timingUnit === 'min') contextTimingMin = cleanVal;
+        contextDetails = {
+          timingValue: cleanVal,
+          timingUnit: schema.timingUnit,
+          summary: schema.formatTiming(cleanVal),
+        };
+      }
+    }
+    const cleanContextNote = String(draft.contextNote || '').trim();
+    if (cleanContextNote && schema?.formatNote) {
+      contextDetails = {
+        ...(contextDetails || {}),
+        note: cleanContextNote,
+        summary: [contextDetails?.summary, schema.formatNote(cleanContextNote)]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    } else if (cleanContextNote && schema?.isCustom) {
+      contextDetails = {
+        ...(contextDetails || {}),
+        note: cleanContextNote,
+        summary: cleanContextNote,
+      };
+    }
+
+    const factors = {};
+    if (draft.hasMeal) {
+      const builtItems = [];
+      for (let i = 0; i < draft.mealItems.length; i += 1) {
+        const row = draft.mealItems[i];
+        const rawFood = String(row.food || '').replace(/\s+/g, ' ').trim();
+        const rawFiber = String(row.fiber ?? '').trim();
+        if (!rawFood && !rawFiber) continue;
+        const parsedQty = Number(row.qty || '1');
+        if (!Number.isFinite(parsedQty) || parsedQty <= 0 || parsedQty > 1000) {
+          draft.error = 'Food quantity must be greater than 0.';
+          renderRecentList();
+          return;
+        }
+        const quantity = Math.round(parsedQty * 1000) / 1000;
+        const unit = normalizeFiberUnit(row.unit);
+        const itemName = rawFood || 'Food item';
+        let fiberG = null;
+        if (rawFiber !== '') {
+          const fVal = Number(rawFiber);
+          if (!Number.isFinite(fVal) || fVal < 0 || fVal > 200) {
+            draft.error = 'Fiber must be between 0 and 200 g.';
+            renderRecentList();
+            return;
+          }
+          fiberG = roundFiber(fVal);
+        }
+        if (rawFood && fiberG !== null) {
+          learnPersonalFiberRate(itemName, fiberG, quantity, unit);
+        }
+        builtItems.push({
+          quantity,
+          unit,
+          itemName,
+          foodName: formatFiberDisplayName(quantity, unit, itemName),
+          ...(fiberG !== null ? { fiberG } : {}),
+        });
+      }
+
+      const isSnack = draft.mealKind === 'bedtimeSnack' || effectiveContext === 'Bedtime Snack';
+      if (isSnack) {
+        const snackOccurredAt =
+          glucoseMgDl !== null && draft.snackTimeStr
+            ? resolveSameDayOrPreviousTs(parsedTs, draft.snackTimeStr)
+            : parsedTs;
+        const totalFiber = builtItems.some((it) => typeof it.fiberG === 'number')
+          ? roundFiber(builtItems.reduce((s, it) => s + (it.fiberG || 0), 0))
+          : null;
+        factors.bedtimeSnack = {
+          note: builtItems.map((it) => it.foodName).join(', ') || 'Bedtime snack',
+          occurredAt: snackOccurredAt,
+          ...(draft.snackTimeStr ? { time: draft.snackTimeStr } : {}),
+          ...(totalFiber !== null ? { fiberG: totalFiber } : {}),
+          ...(builtItems.length > 0 ? { items: builtItems } : {}),
+        };
+      } else {
+        const foodOccurredAt =
+          glucoseMgDl !== null && schema?.linkedFactor === 'food' && contextTimingMin !== null
+            ? parsedTs - contextTimingMin * 60000
+            : parsedTs;
+        const totalFiber = builtItems.some((it) => typeof it.fiberG === 'number')
+          ? roundFiber(builtItems.reduce((s, it) => s + (it.fiberG || 0), 0))
+          : null;
+        factors.food = {
+          note: builtItems.map((it) => it.foodName).join(', ') || 'Meal logged',
+          occurredAt: foodOccurredAt,
+          ...(totalFiber !== null ? { fiberG: totalFiber } : {}),
+          ...(builtItems.length > 0 ? { items: builtItems } : {}),
+        };
+      }
+    }
+
+    if (draft.hasExercise) {
+      const dur = Number(draft.exerciseDurationStr);
+      if (!Number.isFinite(dur) || dur < 1 || dur > 600) {
+        draft.error = 'Exercise duration must be between 1 and 600 minutes.';
+        renderRecentList();
+        return;
+      }
+      const exOccurredAt =
+        glucoseMgDl !== null && schema?.linkedFactor === 'exercise' && contextTimingMin !== null
+          ? parsedTs - contextTimingMin * 60000
+          : parsedTs;
+      factors.exercise = {
+        type: normalizeExerciseType(draft.exerciseType),
+        intensity: normalizeExerciseIntensity(draft.exerciseIntensity),
+        durationMin: Math.round(dur),
+        note: String(draft.exerciseNote || '').trim(),
+        occurredAt: exOccurredAt,
+      };
+    }
+
+    if (draft.hasMeds) {
+      const medOccurredAt =
+        glucoseMgDl !== null && schema?.linkedFactor === 'otcMeds' && contextTimingMin !== null
+          ? parsedTs - contextTimingMin * 60000
+          : parsedTs;
+      factors.otcMeds = {
+        note: String(draft.medsNote || '').trim() || 'Medication taken',
+        occurredAt: medOccurredAt,
+      };
+    }
+
+    if (draft.hasOther) {
+      factors.other = {
+        note: String(draft.otherNote || '').trim() || 'Note logged',
+        occurredAt: parsedTs,
+      };
+    }
+
+    const states = Array.isArray(draft.states) ? [...draft.states] : [];
+    if (glucoseMgDl === null && Object.keys(factors).length === 0 && !effectiveContext && states.length === 0) {
+      draft.error = 'Keep a blood sugar reading or at least one context, factor, or state.';
+      renderRecentList();
+      return;
+    }
+
+    state.entries = state.entries.map((item) =>
+      item.id === draft.id
+        ? {
+            ...item,
+            timestamp: parsedTs,
+            glucoseMgDl,
+            context: effectiveContext,
+            contextDetails,
+            factors,
+            states,
+          }
+        : item,
+    );
+    state.inlineEditEntryId = null;
+    state.inlineEditDraft = null;
+    syncHistoriesFromEntries();
+    saveEntries();
+    renderAll();
+    syncAutoContextTiming();
+    showToast('Entry updated.', false);
+  }
+
+  function handleRecentListInput(e) {
+    const draft = state.inlineEditDraft;
+    if (!draft) return;
+    const field = e.target?.dataset?.inlineField;
+    if (field) {
+      draft[field] = e.target.value;
+      draft.error = '';
+      return;
+    }
+    const mealField = e.target?.dataset?.inlineMealField;
+    if (mealField) {
+      const idx = Number(e.target.dataset.rowIdx);
+      const row = draft.mealItems[idx];
+      if (!row) return;
+      row[mealField] = e.target.value;
+      draft.error = '';
+      if (mealField === 'fiber') {
+        row.fiberManual = true;
+      } else if (mealField === 'qty') {
+        row.qtyManual = true;
+      } else if (mealField === 'food' && !row.fiberManual) {
+        const fiberInput = el.recentLogList.querySelector(
+          `[data-inline-meal-field="fiber"][data-row-idx="${idx}"]`,
+        );
+        const qtyVal = Number(row.qty) > 0 ? Number(row.qty) : 1;
+        autoFillFiberFromFood(row.food, fiberInput, false, qtyVal, normalizeFiberUnit(row.unit));
+        if (fiberInput) row.fiber = fiberInput.value;
+      }
+    }
+  }
+
+  function handleRecentListChange(e) {
+    const draft = state.inlineEditDraft;
+    if (!draft) return;
+    const field = e.target?.dataset?.inlineField;
+    if (field === 'hasMeal' || field === 'hasExercise' || field === 'hasMeds' || field === 'hasOther') {
+      draft[field] = Boolean(e.target.checked);
+      if (field === 'hasMeal' && draft.hasMeal && draft.mealItems.length === 0) {
+        draft.mealItems = [createEmptyMealItem()];
+      }
+      renderRecentList();
+      return;
+    }
+    if (field === 'context') {
+      draft.context = normalizeContextName(e.target.value);
+      if (draft.context === 'Bedtime Snack') draft.mealKind = 'bedtimeSnack';
+      else if (draft.context === 'Meal') draft.mealKind = 'food';
+      renderRecentList();
+      return;
+    }
+    if (field) {
+      draft[field] = e.target.value;
+      return;
+    }
+    const mealField = e.target?.dataset?.inlineMealField;
+    if (mealField) {
+      const idx = Number(e.target.dataset.rowIdx);
+      const row = draft.mealItems[idx];
+      if (!row) return;
+      row[mealField] = mealField === 'unit' ? normalizeFiberUnit(e.target.value) : e.target.value;
+      if (mealField === 'unit') row.unitManual = true;
+      if ((mealField === 'unit' || mealField === 'qty') && !row.fiberManual) {
+        const fiberInput = el.recentLogList.querySelector(
+          `[data-inline-meal-field="fiber"][data-row-idx="${idx}"]`,
+        );
+        const qtyVal = Number(row.qty) > 0 ? Number(row.qty) : 1;
+        autoFillFiberFromFood(row.food, fiberInput, false, qtyVal, normalizeFiberUnit(row.unit));
+        if (fiberInput) row.fiber = fiberInput.value;
+      }
+    }
+  }
+
+  function handleRecentListClick(e) {
+    const actionEl = e.target.closest('[data-action], [data-inline-action]');
+    if (!actionEl) return;
+    const action = actionEl.dataset.action;
+    const inlineAction = actionEl.dataset.inlineAction;
+
+    if (action === 'edit') {
+      startInlineEdit(actionEl.dataset.id);
+      return;
+    }
+    if (action === 'cancel-inline-edit') {
+      cancelInlineEdit();
+      return;
+    }
+    if (action === 'save-inline-edit') {
+      saveInlineEdit();
+      return;
+    }
+    if (action === 'delete') {
+      state.inlineEditEntryId = null;
+      state.inlineEditDraft = null;
+      state.pendingDeleteId = actionEl.dataset.id || null;
+      renderRecentList();
+      return;
+    }
+    if (action === 'cancel-delete') {
+      state.pendingDeleteId = null;
+      renderRecentList();
+      return;
+    }
+    if (action === 'confirm-delete') {
+      const targetId = actionEl.dataset.id;
+      state.pendingDeleteId = null;
+      deleteEntry(targetId);
+      return;
+    }
+
+    if (!state.inlineEditDraft) return;
+    if (inlineAction === 'add-meal-row') {
+      state.inlineEditDraft.mealItems.push(createEmptyMealItem());
+      renderRecentList();
+      return;
+    }
+    if (inlineAction === 'remove-meal-row') {
+      const idx = Number(actionEl.dataset.rowIdx);
+      if (state.inlineEditDraft.mealItems.length <= 1) {
+        state.inlineEditDraft.mealItems = [createEmptyMealItem()];
+      } else {
+        state.inlineEditDraft.mealItems = state.inlineEditDraft.mealItems.filter((_, i) => i !== idx);
+      }
+      renderRecentList();
+      return;
+    }
+    if (inlineAction === 'toggle-state') {
+      const tag = actionEl.dataset.stateTag;
+      if (!tag) return;
+      const lower = tag.toLowerCase();
+      const exists = state.inlineEditDraft.states.some((t) => t.toLowerCase() === lower);
+      if (exists) {
+        state.inlineEditDraft.states = state.inlineEditDraft.states.filter(
+          (t) => t.toLowerCase() !== lower,
+        );
+      } else {
+        state.inlineEditDraft.states.push(tag);
+      }
+      renderRecentList();
+    }
+  }
+
+  function renderInlineEditCard(entry) {
+    const draft = state.inlineEditDraft;
+    const schema = getContextSchema(normalizeContextName(draft.context));
+    const showTiming = Boolean(schema?.timingUnit);
+    const showNote = Boolean(schema?.noteLabel);
+    const allStates = Array.from(new Set([...BUILTIN_STATE_TAGS, ...state.customStates, ...draft.states]));
+
+    const mealRowsHtml = draft.mealItems
+      .map((row, idx) => {
+        const unitOptions = MEAL_UNITS.map(
+          (u) => `<option value="${u}"${row.unit === u ? ' selected' : ''}>${u}</option>`,
+        ).join('');
+        return `
+          <div class="inline-edit-meal-row">
+            <input type="number" step="any" min="0.01" class="text-input text-input-sm mono-input" value="${escapeHtml(row.qty)}" data-inline-meal-field="qty" data-row-idx="${idx}" aria-label="Quantity" />
+            <select class="select-input text-input-sm" data-inline-meal-field="unit" data-row-idx="${idx}" aria-label="Unit">${unitOptions}</select>
+            <input type="text" class="text-input text-input-sm" value="${escapeHtml(row.food)}" placeholder="Food item" data-inline-meal-field="food" data-row-idx="${idx}" aria-label="Food item" />
+            <input type="number" step="0.1" min="0" max="200" class="text-input text-input-sm mono-input" value="${escapeHtml(row.fiber)}" placeholder="Fiber g" data-inline-meal-field="fiber" data-row-idx="${idx}" aria-label="Fiber grams" />
+            <button type="button" class="btn btn-secondary btn-xs btn-remove-inline" data-inline-action="remove-meal-row" data-row-idx="${idx}" aria-label="Remove item">&times;</button>
+          </div>
+        `;
+      })
+      .join('');
+
+    const statesChipsHtml = allStates
+      .map((tag) => {
+        const isSel = draft.states.some((s) => s.toLowerCase() === tag.toLowerCase());
+        return `<button type="button" class="inline-state-chip${isSel ? ' is-selected' : ''}" data-inline-action="toggle-state" data-state-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
+      })
+      .join('');
+
+    const exTypeOptions = ['Cardio', 'Strength', 'Flexibility', 'Other']
+      .map((t) => `<option value="${t}"${draft.exerciseType === t ? ' selected' : ''}>${t}</option>`)
+      .join('');
+    const exIntOptions = ['Low', 'Moderate', 'High']
+      .map((i) => `<option value="${i}"${draft.exerciseIntensity === i ? ' selected' : ''}>${i}</option>`)
+      .join('');
+
+    return `
+      <article class="log-item is-editing" data-entry-id="${escapeHtml(entry.id)}">
+        <div class="inline-edit-panel">
+          <div class="inline-edit-grid">
+            <label class="inline-edit-field">
+              <span class="inline-edit-label">Date &amp; Time</span>
+              <input type="datetime-local" class="text-input text-input-sm mono-input" value="${escapeHtml(draft.timestampStr)}" data-inline-field="timestampStr" />
+            </label>
+            <label class="inline-edit-field">
+              <span class="inline-edit-label">Blood Sugar (mg/dL)</span>
+              <input type="number" min="20" max="600" step="1" class="text-input text-input-sm mono-input" value="${escapeHtml(draft.glucoseStr)}" placeholder="Optional" data-inline-field="glucoseStr" />
+            </label>
+            <label class="inline-edit-field">
+              <span class="inline-edit-label">Context</span>
+              <select class="select-input text-input-sm" data-inline-field="context">${buildInlineContextOptions(draft.context)}</select>
+            </label>
+            ${showTiming ? `
+              <label class="inline-edit-field">
+                <span class="inline-edit-label">${schema.timingUnit === 'hrs' ? 'Hours fasted' : 'Offset (min)'}</span>
+                <input type="number" min="0" step="any" class="text-input text-input-sm mono-input" value="${escapeHtml(draft.contextTimingStr)}" data-inline-field="contextTimingStr" />
+              </label>
+            ` : ''}
+            ${showNote ? `
+              <label class="inline-edit-field inline-edit-field-wide">
+                <span class="inline-edit-label">${escapeHtml(schema.noteLabel)}</span>
+                <input type="text" class="text-input text-input-sm" value="${escapeHtml(draft.contextNote)}" data-inline-field="contextNote" />
+              </label>
+            ` : ''}
+          </div>
+
+          <div class="inline-edit-section">
+            <div class="inline-edit-section-head">
+              <label class="inline-edit-check">
+                <input type="checkbox" data-inline-field="hasMeal"${draft.hasMeal ? ' checked' : ''} />
+                <span>${draft.mealKind === 'bedtimeSnack' ? 'Bedtime Snack' : 'Meal / Food'}</span>
+              </label>
+              ${draft.hasMeal && draft.mealKind === 'bedtimeSnack' ? `
+                <input type="time" class="text-input text-input-sm mono-input" style="width:116px;" value="${escapeHtml(draft.snackTimeStr)}" data-inline-field="snackTimeStr" aria-label="Snack time" />
+              ` : ''}
+              ${draft.hasMeal ? `<button type="button" class="btn btn-secondary btn-xs" data-inline-action="add-meal-row">+ Add item</button>` : ''}
+            </div>
+            ${draft.hasMeal ? `<div class="inline-edit-meal-rows">${mealRowsHtml}</div>` : ''}
+          </div>
+
+          <div class="inline-edit-section">
+            <div class="inline-edit-section-head">
+              <label class="inline-edit-check">
+                <input type="checkbox" data-inline-field="hasExercise"${draft.hasExercise ? ' checked' : ''} />
+                <span>Exercise</span>
+              </label>
+            </div>
+            ${draft.hasExercise ? `
+              <div class="inline-edit-grid">
+                <label class="inline-edit-field">
+                  <span class="inline-edit-label">Type</span>
+                  <select class="select-input text-input-sm" data-inline-field="exerciseType">${exTypeOptions}</select>
+                </label>
+                <label class="inline-edit-field">
+                  <span class="inline-edit-label">Intensity</span>
+                  <select class="select-input text-input-sm" data-inline-field="exerciseIntensity">${exIntOptions}</select>
+                </label>
+                <label class="inline-edit-field">
+                  <span class="inline-edit-label">Minutes</span>
+                  <input type="number" min="1" max="600" class="text-input text-input-sm mono-input" value="${escapeHtml(draft.exerciseDurationStr)}" data-inline-field="exerciseDurationStr" />
+                </label>
+                <label class="inline-edit-field">
+                  <span class="inline-edit-label">Note</span>
+                  <input type="text" class="text-input text-input-sm" value="${escapeHtml(draft.exerciseNote)}" data-inline-field="exerciseNote" />
+                </label>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="inline-edit-section">
+            <div class="inline-edit-section-head">
+              <label class="inline-edit-check">
+                <input type="checkbox" data-inline-field="hasMeds"${draft.hasMeds ? ' checked' : ''} />
+                <span>OTC / Medication</span>
+              </label>
+            </div>
+            ${draft.hasMeds ? `<input type="text" class="text-input text-input-sm" value="${escapeHtml(draft.medsNote)}" placeholder="Medication note" data-inline-field="medsNote" />` : ''}
+          </div>
+
+          <div class="inline-edit-section">
+            <div class="inline-edit-section-head">
+              <label class="inline-edit-check">
+                <input type="checkbox" data-inline-field="hasOther"${draft.hasOther ? ' checked' : ''} />
+                <span>Other Note</span>
+              </label>
+            </div>
+            ${draft.hasOther ? `<input type="text" class="text-input text-input-sm" value="${escapeHtml(draft.otherNote)}" placeholder="Note" data-inline-field="otherNote" />` : ''}
+          </div>
+
+          <div class="inline-edit-section">
+            <span class="inline-edit-label">States / Symptoms</span>
+            <div class="inline-edit-states">${statesChipsHtml}</div>
+          </div>
+
+          ${draft.error ? `<div class="inline-edit-error" role="alert">${escapeHtml(draft.error)}</div>` : ''}
+
+          <div class="inline-edit-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-action="cancel-inline-edit" data-id="${escapeHtml(entry.id)}">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="save-inline-edit" data-id="${escapeHtml(entry.id)}">Save Changes</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  // --- Recent Log List (History) ---
   function renderRecentList() {
     const q = state.searchQuery;
     const sorted = [...state.entries].sort((a, b) => b.timestamp - a.timestamp);
@@ -4345,6 +5180,10 @@
 
     el.recentLogList.innerHTML = filtered
       .map((entry) => {
+        if (state.inlineEditEntryId === entry.id && state.inlineEditDraft) {
+          return renderInlineEditCard(entry);
+        }
+
         const normCtx = normalizeContextName(entry.context);
         const isStandaloneMealEntry = normCtx === 'Meal' && typeof entry.glucoseMgDl !== 'number';
         const isStandaloneSnackEntry = normCtx === 'Bedtime Snack' && typeof entry.glucoseMgDl !== 'number';
@@ -4397,8 +5236,30 @@
             ? `<div class="log-factors-line">${factorParts.map((p) => `<span>${escapeHtml(p)}</span>`).join('')}</div>`
             : '';
 
+        const isPendingDelete = state.pendingDeleteId === entry.id;
+        const actionsHtml = isPendingDelete
+          ? `
+              <div class="inline-delete-confirm">
+                <span class="inline-delete-prompt">Delete?</span>
+                <button type="button" class="btn btn-danger-outline btn-xs" data-action="confirm-delete" data-id="${escapeHtml(entry.id)}">
+                  Confirm
+                </button>
+                <button type="button" class="btn btn-secondary btn-xs" data-action="cancel-delete" data-id="${escapeHtml(entry.id)}">
+                  Cancel
+                </button>
+              </div>
+            `
+          : `
+              <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(entry.id)}">
+                Edit
+              </button>
+              <button type="button" class="btn btn-danger-outline btn-sm" data-action="delete" data-id="${escapeHtml(entry.id)}">
+                Delete
+              </button>
+            `;
+
         return `
-          <article class="log-item">
+          <article class="log-item" data-entry-id="${escapeHtml(entry.id)}">
             <div class="log-item-main">
               <div class="log-item-top">
                 ${topValueHtml}
@@ -4409,12 +5270,7 @@
               ${factorsRow}
             </div>
             <div class="log-item-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(entry.id)}">
-                Edit
-              </button>
-              <button type="button" class="btn btn-danger-outline btn-sm" data-action="delete" data-id="${escapeHtml(entry.id)}">
-                Delete
-              </button>
+              ${actionsHtml}
             </div>
           </article>
         `;
@@ -5151,6 +6007,10 @@
     state.fiberEntries = [];
     state.inspectedId = null;
     state.inspectedFactor = null;
+    state.inspectedFiberDay = null;
+    state.inlineEditEntryId = null;
+    state.inlineEditDraft = null;
+    state.pendingDeleteId = null;
     resetForm();
     saveEntries();
     saveFiberEntries();
