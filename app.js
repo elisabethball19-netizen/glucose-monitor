@@ -9,6 +9,18 @@
   const FIBER_ENTRIES_KEY = 'glycotrace_fiber_entries_v1';
   const FIBER_GOAL_KEY = 'glycotrace_fiber_goal_v1';
   const PERSONAL_FIBER_KEY = 'glycotrace_personal_fiber_v1';
+  const CHART_PREFS_KEY = 'glycotrace_chart_prefs_v1';
+  const VALID_CHART_RANGES = ['7', '14', '30', 'all'];
+  const CHART_OVERLAY_KEYS = [
+    'daytime',
+    'fasting',
+    'exercise',
+    'food',
+    'bedtimeSnack',
+    'otcMeds',
+    'states',
+    'other',
+  ];
   const DEFAULT_FIBER_GOAL_G = 30;
   const BUILTIN_CONTEXTS = [
     'Before Meal',
@@ -257,7 +269,13 @@
     activityIncludeExercise: document.getElementById('activity-include-exercise'),
     exerciseControlsWrap: document.getElementById('exercise-controls-wrap'),
     detailOtcMeds: document.getElementById('detail-otcMeds'),
+    activityMedsToggleWrap: document.getElementById('activity-meds-toggle-wrap'),
+    activityIncludeMeds: document.getElementById('activity-include-meds'),
+    medsControlsWrap: document.getElementById('meds-controls-wrap'),
     detailOther: document.getElementById('detail-other'),
+    activityOtherToggleWrap: document.getElementById('activity-other-toggle-wrap'),
+    activityIncludeOther: document.getElementById('activity-include-other'),
+    otherControlsWrap: document.getElementById('other-controls-wrap'),
     recentExerciseChips: document.getElementById('recent-exercise-chips'),
     exerciseTypeBtns: document.querySelectorAll('.exercise-type-btn'),
     intensityBtns: document.querySelectorAll('.intensity-btn'),
@@ -266,16 +284,23 @@
     exerciseNote: document.getElementById('exercise-note'),
     medsNote: document.getElementById('meds-note'),
     otherNote: document.getElementById('other-note'),
+    statesSection: document.getElementById('states-section'),
+    statesOptionalHint: document.getElementById('states-optional-hint'),
+    activityStatesToggleWrap: document.getElementById('activity-states-toggle-wrap'),
+    activityIncludeStates: document.getElementById('activity-include-states'),
+    statesControlsWrap: document.getElementById('states-controls-wrap'),
     stateTagsRow: document.getElementById('state-tags-row'),
     addStateTagBtn: document.getElementById('add-state-tag-btn'),
     addStateTagWrap: document.getElementById('add-state-tag-wrap'),
     newStateTagInput: document.getElementById('new-state-tag-input'),
     confirmAddStateBtn: document.getElementById('confirm-add-state-btn'),
     cancelAddStateBtn: document.getElementById('cancel-add-state-btn'),
+    cancelEditBtn: document.getElementById('cancel-edit-btn'),
     formError: document.getElementById('form-error'),
     rangeBtns: document.querySelectorAll('.range-btn'),
     chartContextFilter: document.getElementById('chart-context-filter'),
     overlayBtns: document.querySelectorAll('.overlay-toggle'),
+    chartContainer: document.getElementById('chart-container'),
     correlationSvg: document.getElementById('correlation-svg'),
     chartInspector: document.getElementById('chart-inspector'),
     fiberLogMealBtn: document.getElementById('fiber-log-meal-btn'),
@@ -308,8 +333,10 @@
   loadFiberData();
   initHistories();
   loadCustomFactors();
+  loadChartPrefs();
   loadCustomStates();
   renderContextOptions();
+  syncChartControlsUI();
   renderStateTags();
   clearTimestampInput();
   clearEventTimestampInput();
@@ -762,6 +789,7 @@
     } else {
       state.chartContext = 'all';
       el.chartContextFilter.value = 'all';
+      saveChartPrefs();
     }
 
     syncContextPillsUI();
@@ -1177,6 +1205,56 @@
       });
     }
 
+    if (el.activityIncludeMeds) {
+      el.activityIncludeMeds.addEventListener('change', () => {
+        if (state.logMode === 'activity') {
+          syncFactorUI();
+        }
+      });
+    }
+
+    if (el.activityIncludeOther) {
+      el.activityIncludeOther.addEventListener('change', () => {
+        if (state.logMode === 'activity') {
+          syncFactorUI();
+        }
+      });
+    }
+
+    if (el.activityIncludeStates) {
+      el.activityIncludeStates.addEventListener('change', () => {
+        if (state.logMode === 'activity') {
+          if (!el.activityIncludeStates.checked && el.addStateTagWrap && !el.addStateTagWrap.hidden) {
+            closeAddStatePanel();
+          }
+          syncFactorUI();
+        }
+      });
+    }
+
+    [
+      { container: el.detailExercise, headSel: '.factor-card-head', checkbox: el.activityIncludeExercise },
+      { container: el.detailOtcMeds, headSel: '.factor-card-head', checkbox: el.activityIncludeMeds },
+      { container: el.detailOther, headSel: '.factor-card-head', checkbox: el.activityIncludeOther },
+      { container: el.statesSection, headSel: '.states-section-head', checkbox: el.activityIncludeStates },
+    ].forEach(({ container, headSel, checkbox }) => {
+      if (!container || !checkbox) return;
+      const head = container.querySelector(headSel);
+      if (!head) return;
+      head.addEventListener('click', (e) => {
+        if (state.logMode !== 'activity') return;
+        if (e.target.closest('label, input, button')) return;
+        checkbox.checked = !checkbox.checked;
+        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+
+    if (el.cancelEditBtn) {
+      el.cancelEditBtn.addEventListener('click', () => {
+        resetForm();
+      });
+    }
+
     el.exerciseTypeBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         state.exerciseType = btn.dataset.exType === 'Strength' ? 'Strength' : 'Cardio';
@@ -1271,10 +1349,10 @@
 
     el.rangeBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.chartRange = btn.dataset.range || '7';
-        el.rangeBtns.forEach((b) =>
-          b.classList.toggle('is-selected', b === btn),
-        );
+        const nextRange = btn.dataset.range || '7';
+        state.chartRange = VALID_CHART_RANGES.includes(nextRange) ? nextRange : '7';
+        syncChartControlsUI();
+        saveChartPrefs();
         state.inspectedId = null;
         state.inspectedFactor = null;
         renderChart();
@@ -1283,7 +1361,7 @@
     });
 
     el.chartContextFilter.addEventListener('change', () => {
-      state.chartContext = el.chartContextFilter.value;
+      state.chartContext = el.chartContextFilter.value || 'all';
       if (state.chartContext === 'Fasting' && !state.chartOverlays.fasting) {
         setOverlayState('fasting', true);
       } else if (
@@ -1293,6 +1371,7 @@
       ) {
         setOverlayState('daytime', true);
       }
+      saveChartPrefs();
       state.inspectedId = null;
       state.inspectedFactor = null;
       renderChart();
@@ -1305,6 +1384,7 @@
         if (!key) return;
         const next = !state.chartOverlays[key];
         setOverlayState(key, next);
+        saveChartPrefs();
         if (key === 'daytime' || key === 'fasting') {
           if (state.inspectedId && !state.inspectedFactor) {
             const inspected = state.entries.find((item) => item.id === state.inspectedId);
@@ -1320,6 +1400,37 @@
         }
         renderChart();
       });
+    });
+
+    document.querySelectorAll('a[href="#chart-section"]').forEach((link) => {
+      link.addEventListener('click', () => {
+        loadChartPrefs();
+        syncChartControlsUI();
+        renderChart();
+        renderSummary();
+      });
+    });
+
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash === '#chart-section') {
+        loadChartPrefs();
+        syncChartControlsUI();
+        renderChart();
+        renderSummary();
+      }
+    });
+
+    let resizeChartRaf = null;
+    window.addEventListener('resize', () => {
+      if (resizeChartRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(resizeChartRaf);
+      }
+      const runResizeRender = () => renderChart({ preserveScroll: true });
+      if (typeof requestAnimationFrame === 'function') {
+        resizeChartRaf = requestAnimationFrame(runResizeRender);
+      } else {
+        runResizeRender();
+      }
     });
 
     el.logSearchInput.addEventListener('input', () => {
@@ -1750,9 +1861,10 @@
         }
       } else if (nextMode === 'activity') {
         state.selectedContext = 'Activity / Meds';
-        if (el.activityIncludeExercise) {
-          el.activityIncludeExercise.checked = false;
-        }
+        if (el.activityIncludeExercise) el.activityIncludeExercise.checked = false;
+        if (el.activityIncludeMeds) el.activityIncludeMeds.checked = false;
+        if (el.activityIncludeOther) el.activityIncludeOther.checked = false;
+        if (el.activityIncludeStates) el.activityIncludeStates.checked = false;
         state.activeFactors = {
           food: false,
           bedtimeSnack: false,
@@ -1800,6 +1912,9 @@
     }
 
     const isEditing = Boolean(el.editingId?.value?.trim() || state.editingLegacyFiberId);
+    if (el.cancelEditBtn) {
+      el.cancelEditBtn.hidden = !isEditing;
+    }
     document.querySelectorAll('.js-save-entry-btn').forEach((b) => {
       if (state.logMode === 'meal') {
         b.textContent = isEditing ? 'Update Meal' : 'Log Meal';
@@ -1950,7 +2065,16 @@
       ? Boolean(el.activityIncludeExercise?.checked)
       : state.activeFactors.exercise;
     const showMedsCard = isActivityMode || state.activeFactors.otcMeds;
+    const showMedsControls = isActivityMode
+      ? Boolean(el.activityIncludeMeds?.checked)
+      : state.activeFactors.otcMeds;
     const showOtherCard = isActivityMode || state.activeFactors.other;
+    const showOtherControls = isActivityMode
+      ? Boolean(el.activityIncludeOther?.checked)
+      : state.activeFactors.other;
+    const showStatesControls = isActivityMode
+      ? Boolean(el.activityIncludeStates?.checked)
+      : true;
 
     el.detailFood.hidden = !showFoodBox;
     if (el.foodNoteLabel) {
@@ -1962,11 +2086,32 @@
       closeAllMealAutocompletes();
     }
 
-    if (el.activityExerciseToggleWrap) {
-      el.activityExerciseToggleWrap.hidden = !isActivityMode;
+    if (el.activityExerciseToggleWrap) el.activityExerciseToggleWrap.hidden = !isActivityMode;
+    if (el.exerciseControlsWrap) el.exerciseControlsWrap.hidden = !showExerciseControls;
+    if (el.activityMedsToggleWrap) el.activityMedsToggleWrap.hidden = !isActivityMode;
+    if (el.medsControlsWrap) el.medsControlsWrap.hidden = !showMedsControls;
+    if (el.activityOtherToggleWrap) el.activityOtherToggleWrap.hidden = !isActivityMode;
+    if (el.otherControlsWrap) el.otherControlsWrap.hidden = !showOtherControls;
+
+    [el.detailExercise, el.detailOtcMeds, el.detailOther].forEach((card) => {
+      const head = card?.querySelector('.factor-card-head');
+      if (head) head.classList.toggle('is-collapsible', isActivityMode);
+    });
+
+    if (el.statesSection) {
+      el.statesSection.classList.toggle('is-activity-collapsible', isActivityMode);
     }
-    if (el.exerciseControlsWrap) {
-      el.exerciseControlsWrap.hidden = !showExerciseControls;
+    if (el.statesOptionalHint) {
+      el.statesOptionalHint.hidden = isActivityMode;
+    }
+    if (el.activityStatesToggleWrap) {
+      el.activityStatesToggleWrap.hidden = !isActivityMode;
+    }
+    if (el.statesControlsWrap) {
+      el.statesControlsWrap.hidden = !showStatesControls;
+    }
+    if (el.addStateTagBtn) {
+      el.addStateTagBtn.hidden = isActivityMode && !showStatesControls;
     }
 
     el.detailExercise.hidden = !showExerciseCard;
@@ -2689,7 +2834,10 @@
     }
 
     const rawMedsNote = el.medsNote.value.trim();
-    if (isActivityMode ? rawMedsNote !== '' : state.activeFactors.otcMeds) {
+    const includeMeds = isActivityMode
+      ? Boolean(el.activityIncludeMeds?.checked)
+      : state.activeFactors.otcMeds;
+    if (includeMeds) {
       const medsOccurredAt =
         schema?.linkedFactor === 'otcMeds' && offsetMinutes !== null
           ? ts - offsetMinutes * 60000
@@ -2701,7 +2849,10 @@
     }
 
     const rawOtherNote = el.otherNote.value.trim();
-    if (isActivityMode ? rawOtherNote !== '' : state.activeFactors.other) {
+    const includeOther = isActivityMode
+      ? Boolean(el.activityIncludeOther?.checked)
+      : state.activeFactors.other;
+    if (includeOther) {
       factors.other = {
         note: rawOtherNote || 'Note logged',
         occurredAt: ts,
@@ -2716,7 +2867,8 @@
       };
     }
 
-    const states = [...state.selectedStates];
+    const states =
+      isActivityMode && !el.activityIncludeStates?.checked ? [] : [...state.selectedStates];
     const hasFactor = Object.keys(factors).length > 0;
     if (isActivityMode && !hasFactor && states.length === 0) {
       showFormError('Log exercise, medication, a note, or at least one state / symptom.');
@@ -2808,6 +2960,9 @@
       other: false,
     };
     if (el.activityIncludeExercise) el.activityIncludeExercise.checked = false;
+    if (el.activityIncludeMeds) el.activityIncludeMeds.checked = false;
+    if (el.activityIncludeOther) el.activityIncludeOther.checked = false;
+    if (el.activityIncludeStates) el.activityIncludeStates.checked = false;
     state.exerciseType = 'Cardio';
     state.exerciseIntensity = 'Moderate';
     el.exerciseDuration.value = '30';
@@ -2993,6 +3148,15 @@
     if (el.activityIncludeExercise) {
       el.activityIncludeExercise.checked = Boolean(f.exercise);
     }
+    if (el.activityIncludeMeds) {
+      el.activityIncludeMeds.checked = Boolean(f.otcMeds);
+    }
+    if (el.activityIncludeOther) {
+      el.activityIncludeOther.checked = Boolean(f.other);
+    }
+    if (el.activityIncludeStates) {
+      el.activityIncludeStates.checked = migratedStates.length > 0;
+    }
 
     if (f.bedtimeSnack || state.activeFactors.bedtimeSnack) {
       state.mealItems = buildMealItemsFromFactor(f.bedtimeSnack, 'Bedtime snack');
@@ -3123,6 +3287,84 @@
       }
       return true;
     });
+  }
+
+  function loadChartPrefs() {
+    try {
+      const raw = localStorage.getItem(CHART_PREFS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      if (typeof parsed.chartRange === 'string' && VALID_CHART_RANGES.includes(parsed.chartRange)) {
+        state.chartRange = parsed.chartRange;
+      }
+      if (typeof parsed.chartContext === 'string' && parsed.chartContext.trim()) {
+        state.chartContext = parsed.chartContext.trim();
+      }
+      if (parsed.chartOverlays && typeof parsed.chartOverlays === 'object') {
+        CHART_OVERLAY_KEYS.forEach((key) => {
+          if (typeof parsed.chartOverlays[key] === 'boolean') {
+            state.chartOverlays[key] = parsed.chartOverlays[key];
+          }
+        });
+      }
+    } catch {
+      // Ignore malformed stored chart preferences
+    }
+  }
+
+  function saveChartPrefs() {
+    try {
+      const payload = {
+        chartRange: state.chartRange,
+        chartContext: state.chartContext,
+        chartOverlays: { ...state.chartOverlays },
+      };
+      localStorage.setItem(CHART_PREFS_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  function syncChartControlsUI() {
+    el.rangeBtns.forEach((btn) => {
+      const isSelected = (btn.dataset.range || '7') === state.chartRange;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
+
+    if (el.chartContextFilter) {
+      const hasOption = Array.from(el.chartContextFilter.options).some(
+        (opt) => opt.value === state.chartContext,
+      );
+      if (hasOption) {
+        el.chartContextFilter.value = state.chartContext;
+      } else {
+        state.chartContext = 'all';
+        el.chartContextFilter.value = 'all';
+      }
+    }
+
+    el.overlayBtns.forEach((btn) => {
+      const key = btn.dataset.overlay;
+      if (!key) return;
+      const isActive = Boolean(state.chartOverlays[key]);
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+  }
+
+  function scrollChartToRecent() {
+    const container = el.chartContainer;
+    if (!container) return;
+    const applyScroll = () => {
+      const maxLeft = Math.max(0, (container.scrollWidth || 0) - (container.clientWidth || 0));
+      container.scrollLeft = maxLeft;
+    };
+    applyScroll();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(applyScroll);
+    }
   }
 
   function setOverlayState(key, isActive) {
@@ -3450,7 +3692,8 @@
   }
 
   // --- SVG Correlation Timeline Chart ---
-  function renderChart() {
+  function renderChart(options = {}) {
+    const preserveScroll = Boolean(options?.preserveScroll);
     const svg = el.correlationSvg;
     const entries = getFilteredChartEntries();
     const activeLanes = [
@@ -3462,44 +3705,33 @@
       { key: 'other', label: 'Other', color: '#64748b' },
     ].filter((lane) => state.chartOverlays[lane.key]);
 
-    const width = 760;
-    const laneTopOffset = 14;
-    const laneHeight = 14;
-    const xAxisSpace = 22;
-    const pad = {
-      top: 20,
-      right: 20,
-      bottom: Math.max(40, laneTopOffset + activeLanes.length * laneHeight + xAxisSpace),
-      left: 78,
-    };
-    const plotW = width - pad.left - pad.right;
-    const plotH = 234;
-    const height = pad.top + plotH + pad.bottom;
-
-    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const containerW = Math.max(300, Math.round(el.chartContainer?.clientWidth || 0));
+    const laneTopOffset = 22;
+    const laneHeight = 24;
+    const xAxisSpace = 30;
+    const plotH = 264;
+    const padTop = 24;
+    const padBottom = Math.max(62, laneTopOffset + activeLanes.length * laneHeight + xAxisSpace);
+    const height = padTop + plotH + padBottom;
 
     if (entries.length === 0) {
+      const emptyPad = { top: padTop, right: 20, bottom: padBottom, left: 48 };
+      const emptyW = containerW;
+      const emptyPlotW = Math.max(180, emptyW - emptyPad.left - emptyPad.right);
+      svg.setAttribute('viewBox', `0 0 ${emptyW} ${height}`);
+      svg.setAttribute('width', String(emptyW));
+      svg.setAttribute('height', String(height));
+      svg.style.width = `${emptyW}px`;
+      svg.style.height = `${height}px`;
       svg.innerHTML = `
-        <rect x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 4" />
-        <text x="${width / 2}" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#64748b" font-size="13">
-          No entries match the active filters. Log a reading or tap Load Sample Week below.
+        <rect x="${emptyPad.left}" y="${emptyPad.top}" width="${emptyPlotW}" height="${plotH}" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 4" />
+        <text x="${emptyW / 2}" y="${emptyPad.top + plotH / 2}" text-anchor="middle" fill="#64748b" font-size="13">
+          No entries match the active filters.
         </text>
       `;
       renderInspector(null, null);
       return;
     }
-
-    const { range: chartTarget } = getActiveChartTargetMode();
-    const glucosePoints = entries.filter(isVisibleGlucoseEntry);
-    const fastingPoints = glucosePoints.filter(isFastingEntry);
-    const daytimePoints = glucosePoints.filter((e) => !isFastingEntry(e));
-    const minVal = glucosePoints.reduce((m, e) => Math.min(m, e.glucoseMgDl), 55);
-    const maxVal = glucosePoints.reduce(
-      (m, e) => Math.max(m, e.glucoseMgDl),
-      chartTarget.isFasting ? 150 : 210,
-    );
-    const yMin = Math.max(30, Math.floor((minVal - 10) / 10) * 10);
-    const yMax = Math.max(chartTarget.isFasting ? 160 : 220, Math.ceil((maxVal + 15) / 20) * 20);
 
     const plottedTimestamps = [];
     entries.forEach((entry) => {
@@ -3516,6 +3748,38 @@
 
     const xMin = Math.min(...plottedTimestamps);
     const xMax = Math.max(xMin + 3600000, ...plottedTimestamps);
+    const actualSpanDays = Math.max(1, (xMax - xMin) / 86400000);
+    const pxPerDay = 104;
+    const minPlotW = Math.min(11500, Math.max(220, Math.round(actualSpanDays * pxPerDay)));
+    const padLeft = 84;
+    const isHorizScrollable = padLeft + minPlotW + 44 > containerW;
+    const padRight = isHorizScrollable ? 90 : 44;
+    const width = Math.max(containerW, padLeft + minPlotW + padRight);
+    const pad = {
+      top: padTop,
+      right: padRight,
+      bottom: padBottom,
+      left: padLeft,
+    };
+    const plotW = width - pad.left - pad.right;
+
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.style.width = `${width}px`;
+    svg.style.height = `${height}px`;
+
+    const { range: chartTarget } = getActiveChartTargetMode();
+    const glucosePoints = entries.filter(isVisibleGlucoseEntry);
+    const fastingPoints = glucosePoints.filter(isFastingEntry);
+    const daytimePoints = glucosePoints.filter((e) => !isFastingEntry(e));
+    const minVal = glucosePoints.reduce((m, e) => Math.min(m, e.glucoseMgDl), 55);
+    const maxVal = glucosePoints.reduce(
+      (m, e) => Math.max(m, e.glucoseMgDl),
+      chartTarget.isFasting ? 150 : 210,
+    );
+    const yMin = Math.max(30, Math.floor((minVal - 10) / 10) * 10);
+    const yMax = Math.max(chartTarget.isFasting ? 160 : 220, Math.ceil((maxVal + 15) / 20) * 20);
 
     const toX = (ts) => pad.left + ((ts - xMin) / (xMax - xMin)) * plotW;
     const toY = (val) => pad.top + (1 - (val - yMin) / (yMax - yMin)) * plotH;
@@ -3529,7 +3793,68 @@
       `<rect x="${pad.left}" y="${yHigh}" width="${plotW}" height="${Math.max(0, yLow - yHigh)}" fill="#10b981" fill-opacity="0.09" />`,
     );
 
-    // Horizontal Gridlines
+    // Vertical Day Gridlines & X-Axis Time Labels
+    const xLabelY = height - 8;
+    if (actualSpanDays <= 45) {
+      const startDay = new Date(xMin);
+      startDay.setHours(0, 0, 0, 0);
+      const endMidnight = new Date(xMax);
+      endMidnight.setHours(0, 0, 0, 0);
+      let lastLabelX = -999;
+
+      for (
+        let cur = new Date(startDay.getTime());
+        cur.getTime() <= endMidnight.getTime() + 86400000;
+        cur.setDate(cur.getDate() + 1)
+      ) {
+        const midnightTs = cur.getTime();
+        if (midnightTs > xMin && midnightTs < xMax) {
+          const gx = toX(midnightTs);
+          parts.push(
+            `<line x1="${gx.toFixed(1)}" y1="${pad.top}" x2="${gx.toFixed(1)}" y2="${pad.top + plotH}" stroke="#f1f5f9" stroke-width="1" />`,
+          );
+        }
+
+        const noonDate = new Date(cur.getTime());
+        noonDate.setHours(12, 0, 0, 0);
+        const noonTs = noonDate.getTime();
+        if (noonTs >= xMin - 43200000 && noonTs <= xMax + 43200000) {
+          const rawX = toX(Math.max(xMin, Math.min(xMax, noonTs)));
+          const labelX = Math.max(pad.left + 22, Math.min(pad.left + plotW - 22, rawX));
+          if (labelX - lastLabelX >= 62) {
+            const label = cur.toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+            });
+            parts.push(
+              `<text x="${labelX.toFixed(1)}" y="${xLabelY}" text-anchor="middle" fill="#475569" font-size="11.5" font-weight="600" font-family="ui-monospace, monospace">${label}</text>`,
+            );
+            lastLabelX = labelX;
+          }
+        }
+      }
+    } else {
+      const tickCount = Math.min(24, Math.max(4, Math.floor(plotW / 120)));
+      for (let i = 0; i <= tickCount; i++) {
+        const ts = xMin + ((xMax - xMin) * i) / tickCount;
+        const x = toX(ts);
+        if (i > 0 && i < tickCount) {
+          parts.push(
+            `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${pad.top + plotH}" stroke="#f1f5f9" stroke-width="1" />`,
+          );
+        }
+        const label = new Date(ts).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+        });
+        const anchor = i === 0 ? 'start' : i === tickCount ? 'end' : 'middle';
+        parts.push(
+          `<text x="${x.toFixed(1)}" y="${xLabelY}" text-anchor="${anchor}" fill="#475569" font-size="11.5" font-weight="600" font-family="ui-monospace, monospace">${label}</text>`,
+        );
+      }
+    }
+
+    // Horizontal Gridlines & Left/Right Y-Axis Labels
     const baseTicks = chartTarget.isFasting
       ? [40, 70, 99, 140, 180, 220, 260, 300]
       : [40, 70, 100, 140, 180, 220, 260, 300];
@@ -3541,7 +3866,10 @@
         `<line x1="${pad.left}" y1="${y}" x2="${pad.left + plotW}" y2="${y}" stroke="${isThresh ? '#94a3b8' : '#e2e8f0'}" stroke-width="1" ${isThresh ? 'stroke-dasharray="4 4"' : ''} />`,
       );
       parts.push(
-        `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#64748b" font-size="11" font-family="ui-monospace, monospace">${tick}</text>`,
+        `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#475569" font-size="12" font-weight="600" font-family="ui-monospace, monospace">${tick}</text>`,
+      );
+      parts.push(
+        `<text x="${pad.left + plotW + 8}" y="${y + 4}" text-anchor="start" fill="#475569" font-size="12" font-weight="600" font-family="ui-monospace, monospace">${tick}</text>`,
       );
     });
 
@@ -3550,28 +3878,17 @@
     activeLanes.forEach((lane, idx) => {
       const cy = laneTop + idx * laneHeight;
       parts.push(
-        `<line x1="${pad.left}" y1="${cy}" x2="${pad.left + plotW}" y2="${cy}" stroke="#f1f5f9" stroke-width="8" stroke-linecap="round" />`,
+        `<line x1="${pad.left}" y1="${cy}" x2="${pad.left + plotW}" y2="${cy}" stroke="#f1f5f9" stroke-width="12" stroke-linecap="round" />`,
       );
       parts.push(
-        `<text x="${pad.left - 6}" y="${cy + 3}" text-anchor="end" fill="${lane.color}" font-size="9.5" font-weight="600">${lane.label}</text>`,
+        `<text x="${pad.left - 8}" y="${cy + 4}" text-anchor="end" fill="${lane.color}" font-size="11.5" font-weight="700">${lane.label}</text>`,
       );
+      if (isHorizScrollable) {
+        parts.push(
+          `<text x="${pad.left + plotW + 8}" y="${cy + 4}" text-anchor="start" fill="${lane.color}" font-size="11.5" font-weight="700">${lane.label}</text>`,
+        );
+      }
     });
-
-    // X-Axis Time Labels
-    const xLabelY = height - 6;
-    const tickCount = 5;
-    for (let i = 0; i <= tickCount; i++) {
-      const ts = xMin + ((xMax - xMin) * i) / tickCount;
-      const x = toX(ts);
-      const label = new Date(ts).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-      });
-      const anchor = i === 0 ? 'start' : i === tickCount ? 'end' : 'middle';
-      parts.push(
-        `<text x="${x}" y="${xLabelY}" text-anchor="${anchor}" fill="#64748b" font-size="10.5" font-family="ui-monospace, monospace">${label}</text>`,
-      );
-    }
 
     const inspectedEntry = entries.find((e) => e.id === state.inspectedId) || null;
     const inspectedFactor =
@@ -3617,23 +3934,21 @@
       const py = laneYByKey.get(pf.factorKey) ?? pad.top + plotH;
       const isInspectedFasting = inspectedEntry?.id === fEntry.id && !inspectedFactor;
       const midX = (px + fx) / 2;
-      const ctrlY = Math.min(fy + 26, pad.top + plotH - 8);
+      const ctrlY = Math.min(fy + 28, pad.top + plotH - 8);
 
       parts.push(
-        `<path d="M ${px.toFixed(1)} ${py.toFixed(1)} Q ${midX.toFixed(1)} ${ctrlY.toFixed(1)} ${fx.toFixed(1)} ${fy.toFixed(1)}" fill="none" stroke="#0284c7" stroke-opacity="${isInspectedFasting ? '0.92' : '0.32'}" stroke-width="${isInspectedFasting ? '2' : '1.15'}" stroke-dasharray="3 3" pointer-events="none" />`,
+        `<path d="M ${px.toFixed(1)} ${py.toFixed(1)} Q ${midX.toFixed(1)} ${ctrlY.toFixed(1)} ${fx.toFixed(1)} ${fy.toFixed(1)}" fill="none" stroke="#0284c7" stroke-opacity="${isInspectedFasting ? '0.92' : '0.35'}" stroke-width="${isInspectedFasting ? '2.25' : '1.35'}" stroke-dasharray="4 3" pointer-events="none" />`,
       );
-      if (isInspectedFasting || fastingPoints.length <= 7) {
-        fastingDriverOverlays.push({
-          fx,
-          fy,
-          label: `${pf.hoursFasted}h`,
-          isInspectedFasting,
-        });
-      }
+      fastingDriverOverlays.push({
+        fx,
+        fy,
+        label: `${pf.hoursFasted}h`,
+        isInspectedFasting,
+      });
     });
 
     // Correlation Drop-Lines & Factor Markers (plotted at each factor's occurredAt)
-    const connectorBusY = pad.top + plotH + 4;
+    const connectorBusY = pad.top + plotH + 6;
     const markerItems = [];
     entries.forEach((entry) => {
       const f = entry.factors || {};
@@ -3667,7 +3982,7 @@
             : isEntryInspected
               ? '#64748b'
               : '#cbd5e1';
-        const connWidth = isMarkerInspected || isDriverHighlight ? '1.6' : isEntryInspected ? '1.3' : '1';
+        const connWidth = isMarkerInspected || isDriverHighlight ? '1.8' : isEntryInspected ? '1.4' : '1';
 
         if (!hasVisibleReading || Math.abs(fx - rx) < 0.75) {
           parts.push(
@@ -3686,30 +4001,30 @@
     markerItems.forEach(({ entry, lane, fx, cy, isMarkerInspected, isDriverHighlight }) => {
       let shape = '';
       if (lane.key === 'exercise') {
-        shape = `<polygon points="${fx},${cy - 5} ${fx + 5},${cy} ${fx},${cy + 5} ${fx - 5},${cy}" fill="${lane.color}" />`;
+        shape = `<polygon points="${fx},${cy - 6} ${fx + 6},${cy} ${fx},${cy + 6} ${fx - 6},${cy}" fill="${lane.color}" />`;
       } else if (lane.key === 'food') {
-        shape = `<polygon points="${fx},${cy - 5} ${fx + 5},${cy + 4} ${fx - 5},${cy + 4}" fill="${lane.color}" />`;
+        shape = `<polygon points="${fx},${cy - 6} ${fx + 6},${cy + 5} ${fx - 6},${cy + 5}" fill="${lane.color}" />`;
       } else if (lane.key === 'bedtimeSnack') {
-        shape = `<polygon points="${fx - 5},${cy - 4} ${fx + 5},${cy - 4} ${fx},${cy + 5}" fill="${lane.color}" />`;
+        shape = `<polygon points="${fx - 6},${cy - 5} ${fx + 6},${cy - 5} ${fx},${cy + 6}" fill="${lane.color}" />`;
       } else if (lane.key === 'otcMeds') {
-        shape = `<rect x="${fx - 4}" y="${cy - 4}" width="8" height="8" rx="1.5" fill="${lane.color}" />`;
+        shape = `<rect x="${fx - 5}" y="${cy - 5}" width="10" height="10" rx="2" fill="${lane.color}" />`;
       } else if (lane.key === 'states') {
-        shape = `<rect x="${fx - 5}" y="${cy - 3}" width="10" height="6" rx="3" fill="${lane.color}" />`;
+        shape = `<rect x="${fx - 6}" y="${cy - 3.5}" width="12" height="7" rx="3.5" fill="${lane.color}" />`;
       } else {
-        shape = `<circle cx="${fx}" cy="${cy}" r="4" fill="${lane.color}" />`;
+        shape = `<circle cx="${fx}" cy="${cy}" r="5" fill="${lane.color}" />`;
       }
 
       const markerHalo = isMarkerInspected
-        ? `<circle cx="${fx}" cy="${cy}" r="8" fill="none" stroke="#0f172a" stroke-width="1.5" />`
+        ? `<circle cx="${fx}" cy="${cy}" r="9.5" fill="none" stroke="#0f172a" stroke-width="1.75" />`
         : isDriverHighlight
-          ? `<circle cx="${fx}" cy="${cy}" r="7.5" fill="none" stroke="#0284c7" stroke-width="1.5" />`
+          ? `<circle cx="${fx}" cy="${cy}" r="9" fill="none" stroke="#0284c7" stroke-width="1.75" />`
           : '';
 
       parts.push(`
         <g class="chart-hit-target" data-entry-id="${entry.id}" data-factor-key="${lane.key}" style="cursor:pointer;">
           ${markerHalo}
           ${shape}
-          <circle cx="${fx}" cy="${cy}" r="14" fill="transparent" />
+          <circle cx="${fx}" cy="${cy}" r="16" fill="transparent" />
         </g>
       `);
     });
@@ -3723,7 +4038,7 @@
         )
         .join(' ');
       parts.push(
-        `<path d="${pathD}" fill="none" stroke="#0f172a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />`,
+        `<path d="${pathD}" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />`,
       );
     }
 
@@ -3736,7 +4051,7 @@
         )
         .join(' ');
       parts.push(
-        `<path d="${fastingPathD}" fill="none" stroke="#0284c7" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round" />`,
+        `<path d="${fastingPathD}" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round" />`,
       );
     }
 
@@ -3748,22 +4063,34 @@
       const isInspected = state.inspectedId === entry.id && !state.inspectedFactor;
       const isFasting = isFastingEntry(entry);
       const fastingHalo = isFasting
-        ? `<circle cx="${x}" cy="${y}" r="${isInspected ? 9 : 6.6}" fill="none" stroke="#0284c7" stroke-width="1.5" />`
+        ? `<circle cx="${x}" cy="${y}" r="${isInspected ? 11 : 8.5}" fill="none" stroke="#0284c7" stroke-width="1.75" />`
         : '';
       parts.push(`
         <g class="chart-hit-target" data-entry-id="${entry.id}" data-factor-key="" style="cursor:pointer;">
           ${fastingHalo}
-          <circle cx="${x}" cy="${y}" r="${isInspected ? 6.5 : 4.2}" fill="${st.color}" stroke="#ffffff" stroke-width="1.75" />
-          <circle cx="${x}" cy="${y}" r="16" fill="transparent" />
+          <circle cx="${x}" cy="${y}" r="${isInspected ? 8 : 5.5}" fill="${st.color}" stroke="#ffffff" stroke-width="2" />
+          <circle cx="${x}" cy="${y}" r="18" fill="transparent" />
         </g>
       `);
     });
 
-    // Subtle Fasting Duration Callout Badges
-    fastingDriverOverlays.forEach(({ fx, fy, label, isInspectedFasting }) => {
-      const labelY = Math.max(pad.top + 10, fy - 11);
+    // Crisp Fasting Duration Callout Badges (collision-avoided, inspected prioritized)
+    const placedBadgeXs = [];
+    const orderedBadges = [...fastingDriverOverlays].sort(
+      (a, b) => Number(b.isInspectedFasting) - Number(a.isInspectedFasting) || a.fx - b.fx,
+    );
+    orderedBadges.forEach(({ fx, fy, label, isInspectedFasting }) => {
+      if (!isInspectedFasting && placedBadgeXs.some((px) => Math.abs(px - fx) < 42)) return;
+      placedBadgeXs.push(fx);
+      const labelW = Math.max(34, label.length * 7 + 10);
+      const labelH = 18;
+      const pillY = Math.max(pad.top + 2, fy - 31);
+      const textY = pillY + 13;
       parts.push(
-        `<text x="${fx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="#0369a1" font-size="${isInspectedFasting ? '10' : '9'}" font-weight="${isInspectedFasting ? '700' : '600'}" font-family="ui-monospace, monospace" pointer-events="none">${escapeHtml(label)}</text>`,
+        `<rect x="${(fx - labelW / 2).toFixed(1)}" y="${pillY.toFixed(1)}" width="${labelW}" height="${labelH}" rx="4" fill="${isInspectedFasting ? '#e0f2fe' : '#f0f9ff'}" stroke="${isInspectedFasting ? '#0284c7' : '#7dd3fc'}" stroke-width="${isInspectedFasting ? '1.3' : '1'}" pointer-events="none" />`,
+      );
+      parts.push(
+        `<text x="${fx.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" fill="#0369a1" font-size="11" font-weight="700" font-family="ui-monospace, monospace" pointer-events="none">${escapeHtml(label)}</text>`,
       );
     });
 
@@ -3774,7 +4101,7 @@
         : inspectedEntry.timestamp;
       const ix = toX(crosshairTs);
       parts.push(
-        `<line x1="${ix}" y1="${pad.top}" x2="${ix}" y2="${pad.top + plotH}" stroke="#0f172a" stroke-width="1" stroke-dasharray="3 3" pointer-events="none" />`,
+        `<line x1="${ix}" y1="${pad.top}" x2="${ix}" y2="${pad.top + plotH}" stroke="#0f172a" stroke-width="1.25" stroke-dasharray="3 3" pointer-events="none" />`,
       );
     }
 
@@ -3787,11 +4114,15 @@
         if (!id || (state.inspectedId === id && state.inspectedFactor === factorKey)) return;
         state.inspectedId = id;
         state.inspectedFactor = factorKey;
-        renderChart();
+        renderChart({ preserveScroll: true });
       };
       node.addEventListener('pointerenter', inspectHandler);
       node.addEventListener('click', inspectHandler);
     });
+
+    if (!preserveScroll) {
+      scrollChartToRecent();
+    }
 
     renderInspector(inspectedEntry, inspectedFactor);
   }

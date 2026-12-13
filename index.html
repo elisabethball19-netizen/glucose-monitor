@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=25" />
+    <link rel="stylesheet" href="./styles.css?v=27" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -388,60 +388,87 @@
               </div>
 
               <div id="detail-otcMeds" class="factor-card" hidden>
-                <div class="factor-card-title">OTC / Medication</div>
-                <label for="meds-note" class="field-hint">Medication &amp; dose (optional)</label>
-                <input
-                  id="meds-note"
-                  type="text"
-                  maxlength="100"
-                  placeholder="e.g. Ibuprofen 200mg, cold syrup"
-                  class="text-input"
-                />
+                <div class="factor-card-head">
+                  <div class="factor-card-title">OTC / Medication</div>
+                  <label id="activity-meds-toggle-wrap" class="context-note-opt" hidden>
+                    <input id="activity-include-meds" type="checkbox" />
+                    <span>Log</span>
+                  </label>
+                </div>
+                <div id="meds-controls-wrap" class="factor-card-body">
+                  <label for="meds-note" class="field-hint">Medication &amp; dose (optional)</label>
+                  <input
+                    id="meds-note"
+                    type="text"
+                    maxlength="100"
+                    placeholder="e.g. Ibuprofen 200mg, cold syrup"
+                    class="text-input"
+                  />
+                </div>
               </div>
 
               <div id="detail-other" class="factor-card" hidden>
-                <div class="factor-card-title">Other Note</div>
-                <label for="other-note" class="field-hint">Trigger or activity note (optional)</label>
-                <input
-                  id="other-note"
-                  type="text"
-                  maxlength="120"
-                  placeholder="e.g. Work deadline, travel, sauna"
-                  class="text-input"
-                />
+                <div class="factor-card-head">
+                  <div class="factor-card-title">Other Note</div>
+                  <label id="activity-other-toggle-wrap" class="context-note-opt" hidden>
+                    <input id="activity-include-other" type="checkbox" />
+                    <span>Log</span>
+                  </label>
+                </div>
+                <div id="other-controls-wrap" class="factor-card-body">
+                  <label for="other-note" class="field-hint">Trigger or activity note (optional)</label>
+                  <input
+                    id="other-note"
+                    type="text"
+                    maxlength="120"
+                    placeholder="e.g. Work deadline, travel, sauna"
+                    class="text-input"
+                  />
+                </div>
               </div>
             </div>
 
             <!-- Lightweight Multi-Select States / Symptoms -->
-            <div class="field-group">
-              <div class="field-label">
-                <span>States / Symptoms <span class="field-hint">(optional)</span></span>
-                <button
-                  type="button"
-                  id="add-state-tag-btn"
-                  class="inline-plus-icon-btn"
-                  aria-label="Add state or symptom"
-                  title="Add state or symptom"
-                  aria-expanded="false"
-                >
-                  <span class="plus-glyph" aria-hidden="true">+</span>
-                </button>
+            <div id="states-section" class="field-group states-section">
+              <div class="field-label states-section-head">
+                <span>States / Symptoms <span id="states-optional-hint" class="field-hint">(optional)</span></span>
+                <div class="context-header-action">
+                  <label id="activity-states-toggle-wrap" class="context-note-opt" hidden>
+                    <input id="activity-include-states" type="checkbox" />
+                    <span>Log</span>
+                  </label>
+                  <button
+                    type="button"
+                    id="add-state-tag-btn"
+                    class="inline-plus-icon-btn"
+                    aria-label="Add state or symptom"
+                    title="Add state or symptom"
+                    aria-expanded="false"
+                  >
+                    <span class="plus-glyph" aria-hidden="true">+</span>
+                  </button>
+                </div>
               </div>
-              <div id="state-tags-row" class="context-radio-grid state-checkbox-grid" role="group" aria-label="States and symptoms"></div>
-              <div id="add-state-tag-wrap" class="add-state-inline" hidden>
-                <input
-                  id="new-state-tag-input"
-                  type="text"
-                  maxlength="24"
-                  placeholder="Custom tag (e.g. Fatigue, Travel)"
-                  class="text-input text-input-sm"
-                />
-                <button type="button" id="confirm-add-state-btn" class="btn btn-primary btn-sm">Add</button>
-                <button type="button" id="cancel-add-state-btn" class="btn btn-secondary btn-sm">Cancel</button>
+              <div id="states-controls-wrap" class="factor-card-body">
+                <div id="state-tags-row" class="context-radio-grid state-checkbox-grid" role="group" aria-label="States and symptoms"></div>
+                <div id="add-state-tag-wrap" class="add-state-inline" hidden>
+                  <input
+                    id="new-state-tag-input"
+                    type="text"
+                    maxlength="24"
+                    placeholder="Custom tag (e.g. Fatigue, Travel)"
+                    class="text-input text-input-sm"
+                  />
+                  <button type="button" id="confirm-add-state-btn" class="btn btn-primary btn-sm">Add</button>
+                  <button type="button" id="cancel-add-state-btn" class="btn btn-secondary btn-sm">Cancel</button>
+                </div>
               </div>
             </div>
 
-            <div class="form-actions">
+            <div id="form-actions-bar" class="form-actions">
+              <button type="button" id="cancel-edit-btn" class="btn btn-secondary" hidden>
+                Cancel
+              </button>
               <button type="submit" class="btn btn-primary btn-full js-save-entry-btn">
                 Save Entry
               </button>
@@ -682,7 +709,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=25" defer></script>
-    <script src="./app.js?v=25" defer></script>
+    <script src="./fiber-dictionary.js?v=27" defer></script>
+    <script src="./app.js?v=27" defer></script>
   </body>
 </html>

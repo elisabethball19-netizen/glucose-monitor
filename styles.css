@@ -41,16 +41,16 @@ html {
   font-family: var(--font-sans);
   color: var(--text);
   background: var(--bg);
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
 }
 
 body {
   margin: 0;
-  padding-bottom: 76px;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
 }
 
@@ -845,10 +845,66 @@ select:focus-visible {
   gap: 8px;
 }
 
+.factor-card-head.is-collapsible {
+  cursor: pointer;
+  user-select: none;
+}
+
+.factor-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .factor-card-title {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+
+.states-section.is-activity-collapsible {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.states-section.is-activity-collapsible .states-section-head {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.form-actions {
+  position: sticky;
+  bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px -14px -14px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.form-actions .js-save-entry-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .form-actions {
+    bottom: 0;
+    margin: 4px -22px -22px;
+    padding: 12px 22px;
+  }
 }
 
 .exercise-controls-wrap[hidden] {
@@ -1199,28 +1255,43 @@ select:focus-visible {
 }
 
 /* Correlation Chart */
-.chart-header {
-  gap: 12px;
+.chart-panel .chart-header {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.chart-panel .panel-subtitle {
+  font-size: 0.78rem;
+  margin-top: 2px;
 }
 
 .chart-filters {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 6px;
   flex-wrap: wrap;
+  width: 100%;
+}
+
+@media (min-width: 720px) {
+  .chart-filters {
+    width: auto;
+    justify-content: flex-end;
+  }
 }
 
 .segmented-control {
   display: inline-flex;
   background: var(--surface-subtle);
-  padding: 3px;
+  padding: 2px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
 }
 
 .range-btn {
-  min-height: 36px;
-  padding: 0 11px;
+  min-height: 32px;
+  padding: 0 9px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -1236,48 +1307,61 @@ select:focus-visible {
   color: var(--text);
 }
 
+.chart-filters .select-input {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+  flex: 1 1 130px;
+  max-width: 210px;
+}
+
 .overlay-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .overlay-label {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-subtle);
 }
 
 .overlay-bar .overlay-toggle {
-  min-height: 38px;
-  padding: 4px 10px;
-  font-size: 0.75rem;
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  border-radius: 6px;
 }
 
 .chart-container {
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  padding-bottom: 4px;
 }
 
 .correlation-svg {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
   display: block;
-  touch-action: pan-y;
+  flex-shrink: 0;
+  max-width: none;
+  touch-action: pan-x pan-y;
 }
 
 .chart-inspector {
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--text-muted);
-  min-height: 44px;
+  min-height: 46px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1303,11 +1387,12 @@ select:focus-visible {
   align-items: center;
   gap: 6px 10px;
   margin-top: 4px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: #f0f9ff;
   border: 1px solid #bae6fd;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
   color: #0c4a6e;
 }
 
