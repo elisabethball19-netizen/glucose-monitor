@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=24" />
+    <link rel="stylesheet" href="./styles.css?v=25" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -168,7 +168,7 @@
 
             <div id="form-error" class="form-error" role="alert" hidden></div>
 
-            <div class="field-group">
+            <div id="timestamp-group" class="field-group">
               <label for="timestamp-input" class="field-label">
                 Date &amp; Time
                 <button type="button" id="set-now-btn" class="inline-link-btn">Now</button>
@@ -256,6 +256,22 @@
                   <button type="button" id="confirm-add-factor-btn" class="btn btn-primary btn-sm">Add</button>
                   <button type="button" id="cancel-add-factor-btn" class="btn btn-secondary btn-sm">Cancel</button>
                 </div>
+              </div>
+            </div>
+
+            <div id="standalone-event-time-group" class="field-group" hidden>
+              <label for="event-timestamp-input" class="field-label">
+                <span id="standalone-event-time-label">When did this happen?</span>
+                <button type="button" id="set-event-now-btn" class="inline-link-btn">Now</button>
+              </label>
+              <input
+                id="event-timestamp-input"
+                type="datetime-local"
+                class="text-input mono-input"
+                aria-describedby="event-timestamp-inline-error"
+              />
+              <div id="event-timestamp-inline-error" class="field-inline-error" role="alert" hidden>
+                Please set a time or tap Now
               </div>
             </div>
 
@@ -666,7 +682,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=24" defer></script>
-    <script src="./app.js?v=24" defer></script>
+    <script src="./fiber-dictionary.js?v=25" defer></script>
+    <script src="./app.js?v=25" defer></script>
   </body>
 </html>

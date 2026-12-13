@@ -215,10 +215,16 @@
     saveEntryBtn: document.getElementById('save-entry-btn'),
     quickGlucoseRow: document.getElementById('quick-glucose-row'),
     glucoseInput: document.getElementById('glucose-input'),
+    timestampGroup: document.getElementById('timestamp-group'),
     timestampInput: document.getElementById('timestamp-input'),
     timestampInlineError: document.getElementById('timestamp-inline-error'),
     setNowBtn: document.getElementById('set-now-btn'),
     readingContextGroup: document.getElementById('reading-context-group'),
+    standaloneEventTimeGroup: document.getElementById('standalone-event-time-group'),
+    standaloneEventTimeLabel: document.getElementById('standalone-event-time-label'),
+    eventTimestampInput: document.getElementById('event-timestamp-input'),
+    eventTimestampInlineError: document.getElementById('event-timestamp-inline-error'),
+    setEventNowBtn: document.getElementById('set-event-now-btn'),
     contextPills: document.getElementById('context-pills'),
     clearContextBtn: document.getElementById('clear-context-btn'),
     addFactorBtn: document.getElementById('add-factor-btn'),
@@ -306,6 +312,7 @@
   renderContextOptions();
   renderStateTags();
   clearTimestampInput();
+  clearEventTimestampInput();
   renderMealItems();
   syncLogModeUI();
   bindEvents();
@@ -1046,6 +1053,19 @@
     el.timestampInput.addEventListener('input', onTimestampEdit);
     el.timestampInput.addEventListener('change', onTimestampEdit);
 
+    if (el.setEventNowBtn) {
+      el.setEventNowBtn.addEventListener('click', setEventTimestampToNow);
+    }
+    if (el.eventTimestampInput) {
+      const onEventTimestampEdit = () => {
+        if (el.eventTimestampInput.value.trim() !== '') {
+          clearEventTimestampInlineError();
+        }
+      };
+      el.eventTimestampInput.addEventListener('input', onEventTimestampEdit);
+      el.eventTimestampInput.addEventListener('change', onEventTimestampEdit);
+    }
+
     el.contextPills.addEventListener('click', (e) => {
       const removeBtn = e.target.closest('[data-remove-factor]');
       if (!removeBtn) return;
@@ -1355,6 +1375,36 @@
     el.timestampInput.value = toLocalDateTimeInput(new Date());
     clearTimestampInlineError();
     syncAutoContextTiming();
+  }
+
+  function showEventTimestampInlineError(msg) {
+    if (!el.eventTimestampInlineError) return;
+    if (!msg) {
+      el.eventTimestampInlineError.hidden = true;
+      el.eventTimestampInput?.classList.remove('is-invalid');
+    } else {
+      el.eventTimestampInlineError.textContent = msg;
+      el.eventTimestampInlineError.hidden = false;
+      el.eventTimestampInput?.classList.add('is-invalid');
+    }
+  }
+
+  function clearEventTimestampInlineError() {
+    showEventTimestampInlineError('');
+  }
+
+  function clearEventTimestampInput() {
+    if (el.eventTimestampInput) {
+      el.eventTimestampInput.value = '';
+    }
+    clearEventTimestampInlineError();
+  }
+
+  function setEventTimestampToNow() {
+    if (el.eventTimestampInput) {
+      el.eventTimestampInput.value = toLocalDateTimeInput(new Date());
+    }
+    clearEventTimestampInlineError();
   }
 
   function toLocalDateTimeInput(date) {
@@ -1713,17 +1763,15 @@
         state.autoOpenedFactor = null;
       }
 
-      const baseTs = getValidTimestampInputMs();
-      const schema = getContextSchema(state.selectedContext);
-      if (schema?.hasEventTime && el.bedtimeSnackTime) {
-        el.bedtimeSnackTime.value = Number.isFinite(baseTs) ? toTimeInput(new Date(baseTs)) : '';
-      } else if (el.bedtimeSnackTime) {
+      if (el.bedtimeSnackTime) {
         el.bedtimeSnackTime.value = '';
       }
       el.contextTimingInput.value = '';
       el.contextNoteInput.value = '';
     }
 
+    clearTimestampInlineError();
+    clearEventTimestampInlineError();
     showFormError('');
     syncLogModeUI();
     syncContextPillsUI();
@@ -1739,7 +1787,17 @@
 
     const isReading = state.logMode === 'reading';
     if (el.quickGlucoseRow) el.quickGlucoseRow.hidden = !isReading;
+    if (el.timestampGroup) el.timestampGroup.hidden = !isReading;
     if (el.readingContextGroup) el.readingContextGroup.hidden = !isReading;
+    if (el.standaloneEventTimeGroup) el.standaloneEventTimeGroup.hidden = isReading;
+    if (el.standaloneEventTimeLabel && !isReading) {
+      el.standaloneEventTimeLabel.textContent =
+        state.logMode === 'meal'
+          ? 'When was the meal eaten?'
+          : state.logMode === 'bedtimeSnack'
+            ? 'When was the snack eaten?'
+            : 'When did this happen?';
+    }
 
     const isEditing = Boolean(el.editingId?.value?.trim() || state.editingLegacyFiberId);
     document.querySelectorAll('.js-save-entry-btn').forEach((b) => {
@@ -1864,9 +1922,10 @@
       el.contextTimingPresets.innerHTML = '';
     }
 
-    el.bedtimeSnackTimeWrap.hidden = !hasEventTime;
-    if (hasEventTime && el.eventTimeLabel) {
-      el.eventTimeLabel.textContent = schema.eventTimeLabel || 'When was this eaten?';
+    const showReadingSnackTime = state.logMode === 'reading' && hasEventTime;
+    el.bedtimeSnackTimeWrap.hidden = !showReadingSnackTime;
+    if (showReadingSnackTime && el.eventTimeLabel) {
+      el.eventTimeLabel.textContent = schema.eventTimeLabel || 'When was the snack eaten?';
     }
 
     if (hasNote) {
@@ -2465,19 +2524,31 @@
     e.preventDefault();
     showFormError('');
     clearTimestampInlineError();
-
-    const rawTimestamp = el.timestampInput.value.trim();
-    const ts = rawTimestamp ? new Date(rawTimestamp).getTime() : NaN;
-    if (!rawTimestamp || !Number.isFinite(ts)) {
-      showTimestampInlineError('Please set a time or tap Now');
-      el.timestampInput.focus();
-      return;
-    }
+    clearEventTimestampInlineError();
 
     const isReadingMode = state.logMode === 'reading';
     const isMealMode = state.logMode === 'meal';
     const isSnackMode = state.logMode === 'bedtimeSnack';
     const isActivityMode = state.logMode === 'activity';
+
+    let ts = NaN;
+    if (isReadingMode) {
+      const rawTimestamp = el.timestampInput.value.trim();
+      ts = rawTimestamp ? new Date(rawTimestamp).getTime() : NaN;
+      if (!rawTimestamp || !Number.isFinite(ts)) {
+        showTimestampInlineError('Please set a time or tap Now');
+        el.timestampInput.focus();
+        return;
+      }
+    } else {
+      const rawEventTimestamp = el.eventTimestampInput ? el.eventTimestampInput.value.trim() : '';
+      ts = rawEventTimestamp ? new Date(rawEventTimestamp).getTime() : NaN;
+      if (!rawEventTimestamp || !Number.isFinite(ts)) {
+        showEventTimestampInlineError('Please set a time or tap Now');
+        el.eventTimestampInput?.focus();
+        return;
+      }
+    }
 
     const rawGlucose = isReadingMode ? el.glucoseInput.value.trim() : '';
     let glucoseMgDl = null;
@@ -2551,9 +2622,9 @@
         let foodOccurredAt = ts;
         let foodTime = null;
         if (isMealMode) {
-          foodTime = el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
-          foodOccurredAt = resolveMealTimestamp(ts, foodTime);
-          entryTimestamp = foodOccurredAt;
+          foodTime = toTimeInput(new Date(ts));
+          foodOccurredAt = ts;
+          entryTimestamp = ts;
         } else if (schema?.linkedFactor === 'food' && offsetMinutes !== null) {
           foodOccurredAt = ts - offsetMinutes * 60000;
         }
@@ -2567,10 +2638,12 @@
       }
 
       if (state.activeFactors.bedtimeSnack) {
-        const snackTime = el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
-        const snackTimestamp = resolveBedtimeSnackTimestamp(ts, snackTime);
+        const snackTime = isSnackMode
+          ? toTimeInput(new Date(ts))
+          : el.bedtimeSnackTime.value.trim() || toTimeInput(new Date(ts));
+        const snackTimestamp = isSnackMode ? ts : resolveBedtimeSnackTimestamp(ts, snackTime);
         if (isSnackMode) {
-          entryTimestamp = snackTimestamp;
+          entryTimestamp = ts;
         }
         factors.bedtimeSnack = {
           time: snackTime,
@@ -2716,6 +2789,7 @@
     state.editingLegacyFiberId = '';
     el.glucoseInput.value = '';
     clearTimestampInput();
+    clearEventTimestampInput();
     state.logMode = 'reading';
     state.selectedContext = '';
     state.selectedStates = [];
@@ -2798,8 +2872,11 @@
     const item = normalizeFiberEntry(rawItem);
     resetForm();
     state.editingLegacyFiberId = item.id;
-    el.timestampInput.value = toLocalDateTimeInput(new Date(item.timestamp));
-    clearTimestampInlineError();
+    clearTimestampInput();
+    if (el.eventTimestampInput) {
+      el.eventTimestampInput.value = toLocalDateTimeInput(new Date(item.timestamp));
+    }
+    clearEventTimestampInlineError();
     state.mealItems = [
       createEmptyMealItem({
         qty: item.quantity,
@@ -2820,8 +2897,8 @@
       otcMeds: false,
       other: false,
     };
-    el.bedtimeSnackTime.value = toTimeInput(new Date(item.timestamp));
-    state.eventTimeManualOverride = true;
+    el.bedtimeSnackTime.value = '';
+    state.eventTimeManualOverride = false;
     renderMealItems();
     syncLogModeUI();
     syncContextPillsUI();
@@ -2838,8 +2915,8 @@
     el.glucoseInput.value = entry.glucoseMgDl !== null && entry.glucoseMgDl !== undefined
       ? String(entry.glucoseMgDl)
       : '';
-    el.timestampInput.value = toLocalDateTimeInput(new Date(entry.timestamp));
     clearTimestampInlineError();
+    clearEventTimestampInlineError();
 
     const f = entry.factors || {};
     let normalizedCtx = normalizeContextName(entry.context);
@@ -2925,15 +3002,28 @@
       state.mealItems = [createEmptyMealItem()];
     }
 
-    if (state.activeFactors.bedtimeSnack) {
-      const snackTs = getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp;
-      el.bedtimeSnackTime.value = f.bedtimeSnack?.time || toTimeInput(new Date(snackTs));
-      state.eventTimeManualOverride = true;
-    } else if (editSchema?.standaloneMeal) {
-      const mealTs = getFactorOccurredAt(entry, 'food') ?? entry.timestamp;
-      el.bedtimeSnackTime.value = f.food?.time || toTimeInput(new Date(mealTs));
-      state.eventTimeManualOverride = true;
+    if (targetMode === 'reading') {
+      el.timestampInput.value = toLocalDateTimeInput(new Date(entry.timestamp));
+      if (el.eventTimestampInput) el.eventTimestampInput.value = '';
+      if (state.activeFactors.bedtimeSnack) {
+        const snackTs = getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp;
+        el.bedtimeSnackTime.value = f.bedtimeSnack?.time || toTimeInput(new Date(snackTs));
+        state.eventTimeManualOverride = true;
+      } else {
+        el.bedtimeSnackTime.value = '';
+        state.eventTimeManualOverride = false;
+      }
     } else {
+      const eventTs =
+        targetMode === 'meal'
+          ? getFactorOccurredAt(entry, 'food') ?? entry.timestamp
+          : targetMode === 'bedtimeSnack'
+            ? getFactorOccurredAt(entry, 'bedtimeSnack') ?? entry.timestamp
+            : entry.timestamp;
+      el.timestampInput.value = '';
+      if (el.eventTimestampInput) {
+        el.eventTimestampInput.value = toLocalDateTimeInput(new Date(eventTs));
+      }
       el.bedtimeSnackTime.value = '';
       state.eventTimeManualOverride = false;
     }
