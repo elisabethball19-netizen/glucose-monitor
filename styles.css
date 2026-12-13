@@ -514,6 +514,12 @@ select:focus-visible {
   font-size: 0.8125rem;
 }
 
+.btn-xs {
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 0.75rem;
+}
+
 .btn-full {
   width: 100%;
 }
@@ -1563,11 +1569,28 @@ select:focus-visible {
 
 /* Recent Log List */
 .recent-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  max-width: 280px;
+}
+
+@media (min-width: 700px) {
+  .recent-controls {
+    width: auto;
+    max-width: 460px;
+  }
+}
+
+.print-fasting-trigger {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .search-input {
+  flex: 1 1 180px;
+  min-width: 0;
   min-height: 40px;
   font-size: 0.875rem;
 }
@@ -2309,4 +2332,190 @@ select:focus-visible {
 
 .toast-undo-btn:hover {
   background: rgba(255, 255, 255, 0.28);
+}
+
+/* Printable Fasting History Modal */
+.print-modal-card {
+  max-width: 680px;
+  max-height: 90vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.print-modal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+  flex-shrink: 0;
+}
+
+.print-sort-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.print-sort-btn.is-selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.print-modal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.print-sheet {
+  padding: 18px 20px 22px;
+  overflow-y: auto;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.print-sheet-header {
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1.5px solid #cbd5e1;
+}
+
+.print-sheet-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #0f172a;
+}
+
+.print-sheet-meta {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: #475569;
+}
+
+.print-fasting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (min-width: 600px) {
+  .print-fasting-list {
+    columns: 2;
+    column-gap: 24px;
+  }
+}
+
+.print-fasting-item {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  padding: 5px 0;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: #0f172a;
+}
+
+.print-fasting-dur {
+  color: #475569;
+}
+
+.print-fasting-empty {
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--text-subtle);
+  font-size: 0.875rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+
+@media print {
+  @page {
+    margin: 0.5in;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .offline-banner,
+  .app-header,
+  main.container,
+  .mobile-bottom-nav,
+  #ios-install-modal,
+  .toast-bar,
+  .print-modal-toolbar {
+    display: none !important;
+  }
+
+  .print-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  .print-modal-backdrop[hidden] {
+    display: none !important;
+  }
+
+  .print-modal-card {
+    max-width: none !important;
+    width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  .print-sheet {
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .print-sheet-header {
+    border-bottom: 1.5px solid #000000 !important;
+    margin-bottom: 10px !important;
+    padding-bottom: 6px !important;
+  }
+
+  .print-sheet-title,
+  .print-sheet-meta,
+  .print-fasting-item,
+  .print-fasting-dur {
+    color: #000000 !important;
+  }
+
+  .print-fasting-list {
+    columns: 2;
+    column-gap: 24px;
+  }
+
+  .print-fasting-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-bottom-color: #cbd5e1 !important;
+    font-size: 9.5pt !important;
+    padding: 3px 0 !important;
+  }
 }

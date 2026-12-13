@@ -209,6 +209,7 @@
     inlineEditDraft: null,
     pendingDeleteId: null,
     searchQuery: '',
+    fastingPrintSort: 'asc',
     undoSnapshot: null,
     undoTimer: null,
     deferredInstallPrompt: null,
@@ -329,8 +330,16 @@
     fiberTodayList: document.getElementById('fiber-today-list'),
     fiberWeekSummary: document.getElementById('fiber-week-summary'),
     recentCountLabel: document.getElementById('recent-count-label'),
+    printFastingBtn: document.getElementById('print-fasting-btn'),
     logSearchInput: document.getElementById('log-search-input'),
     recentLogList: document.getElementById('recent-log-list'),
+    fastingPrintModal: document.getElementById('fasting-print-modal'),
+    fastingSortAscBtn: document.getElementById('fasting-sort-asc-btn'),
+    fastingSortDescBtn: document.getElementById('fasting-sort-desc-btn'),
+    fastingPrintActionBtn: document.getElementById('fasting-print-action-btn'),
+    closeFastingPrintBtn: document.getElementById('close-fasting-print-btn'),
+    fastingPrintMeta: document.getElementById('fasting-print-meta'),
+    fastingPrintList: document.getElementById('fasting-print-list'),
     loadSampleBtn: document.getElementById('load-sample-btn'),
     exportJsonBtn: document.getElementById('export-json-btn'),
     importJsonInput: document.getElementById('import-json-input'),
@@ -1527,6 +1536,44 @@
       renderRecentList();
     });
 
+    if (el.printFastingBtn) {
+      el.printFastingBtn.addEventListener('click', openFastingPrintModal);
+    }
+    if (el.closeFastingPrintBtn) {
+      el.closeFastingPrintBtn.addEventListener('click', closeFastingPrintModal);
+    }
+    if (el.fastingPrintActionBtn) {
+      el.fastingPrintActionBtn.addEventListener('click', () => {
+        if (typeof window.print === 'function') {
+          window.print();
+        }
+      });
+    }
+    if (el.fastingSortAscBtn) {
+      el.fastingSortAscBtn.addEventListener('click', () => {
+        state.fastingPrintSort = 'asc';
+        renderFastingPrintView();
+      });
+    }
+    if (el.fastingSortDescBtn) {
+      el.fastingSortDescBtn.addEventListener('click', () => {
+        state.fastingPrintSort = 'desc';
+        renderFastingPrintView();
+      });
+    }
+    if (el.fastingPrintModal) {
+      el.fastingPrintModal.addEventListener('click', (e) => {
+        if (e.target === el.fastingPrintModal) {
+          closeFastingPrintModal();
+        }
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && el.fastingPrintModal && !el.fastingPrintModal.hidden) {
+        closeFastingPrintModal();
+      }
+    });
+
     el.recentLogList.addEventListener('click', handleRecentListClick);
     el.recentLogList.addEventListener('input', handleRecentListInput);
     el.recentLogList.addEventListener('change', handleRecentListChange);
@@ -1703,7 +1750,7 @@
       } else {
         candidates.push(entry.timestamp);
       }
-    } else if (normalizeContextName(entry?.context) === 'Meal') {
+    } else if (normalizeContextName(entry?.context) === 'Meal' || normalizeContextName(entry?.context) === 'Bedtime Snack') {
       candidates.push(entry.timestamp);
     }
     if (candidates.length === 0) return null;
@@ -5276,6 +5323,113 @@
         `;
       })
       .join('');
+  }
+
+  function getFastingDurationHours(entry) {
+    if (!entry) return null;
+    const cd = entry.contextDetails;
+    if (
+      cd?.timingUnit === 'hrs' &&
+      typeof cd?.timingValue === 'number' &&
+      Number.isFinite(cd.timingValue) &&
+      cd.timingValue >= 0
+    ) {
+      return roundFiber(cd.timingValue);
+    }
+    if (typeof cd?.summary === 'string') {
+      const match = cd.summary.match(/(\d+(?:\.\d+)?)\s*h\s*fasted/i);
+      if (match) {
+        const parsed = Number(match[1]);
+        if (Number.isFinite(parsed) && parsed >= 0) return roundFiber(parsed);
+      }
+    }
+    if (!Number.isFinite(entry.timestamp)) return null;
+    const priorFoodTs = getLatestEventTimestampBefore(
+      entry.timestamp,
+      entry.id,
+      getEntryFoodTimestamp,
+      FASTING_AUTO_WINDOW_MS,
+      getStandaloneFiberTimestamps(),
+    );
+    if (priorFoodTs !== null) {
+      const hours = roundFiber((entry.timestamp - priorFoodTs) / 3600000);
+      if (Number.isFinite(hours) && hours >= 0 && hours <= 720) {
+        return hours;
+      }
+    }
+    return null;
+  }
+
+  function formatPrintDate(ts) {
+    return new Date(ts).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  }
+
+  function renderFastingPrintView() {
+    if (!el.fastingPrintList || !el.fastingPrintMeta) return;
+    const fastingChrono = state.entries
+      .filter((e) => typeof e.glucoseMgDl === 'number' && isFastingEntry(e))
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    const isDesc = state.fastingPrintSort === 'desc';
+    if (el.fastingSortAscBtn) {
+      el.fastingSortAscBtn.classList.toggle('is-selected', !isDesc);
+      el.fastingSortAscBtn.setAttribute('aria-pressed', String(!isDesc));
+    }
+    if (el.fastingSortDescBtn) {
+      el.fastingSortDescBtn.classList.toggle('is-selected', isDesc);
+      el.fastingSortDescBtn.setAttribute('aria-pressed', String(isDesc));
+    }
+
+    if (fastingChrono.length === 0) {
+      el.fastingPrintMeta.textContent = 'No fasting readings recorded yet.';
+      el.fastingPrintList.innerHTML =
+        '<li class="print-fasting-empty">Log readings with the Fasting context to print or save a PDF summary.</li>';
+      if (el.fastingPrintActionBtn) el.fastingPrintActionBtn.disabled = true;
+      return;
+    }
+
+    if (el.fastingPrintActionBtn) el.fastingPrintActionBtn.disabled = false;
+
+    const firstDate = formatPrintDate(fastingChrono[0].timestamp);
+    const lastDate = formatPrintDate(fastingChrono[fastingChrono.length - 1].timestamp);
+    const dateRange = firstDate === lastDate ? firstDate : `${firstDate} – ${lastDate}`;
+    const avg = Math.round(
+      fastingChrono.reduce((sum, e) => sum + e.glucoseMgDl, 0) / fastingChrono.length,
+    );
+    const countLabel = `${fastingChrono.length} reading${fastingChrono.length === 1 ? '' : 's'}`;
+    el.fastingPrintMeta.textContent = `${dateRange} · ${countLabel} · Avg: ${avg} mg/dL`;
+
+    const ordered = isDesc ? [...fastingChrono].reverse() : fastingChrono;
+    el.fastingPrintList.innerHTML = ordered
+      .map((entry) => {
+        const dateStr = formatPrintDate(entry.timestamp);
+        const hours = getFastingDurationHours(entry);
+        const durHtml =
+          hours !== null ? ` <span class="print-fasting-dur">(${hours}h)</span>` : '';
+        return `<li class="print-fasting-item tabular">${escapeHtml(dateStr)} &mdash; <strong>${entry.glucoseMgDl} mg/dL</strong>${durHtml}</li>`;
+      })
+      .join('');
+  }
+
+  function openFastingPrintModal() {
+    if (!el.fastingPrintModal) return;
+    renderFastingPrintView();
+    el.fastingPrintModal.hidden = false;
+    if (el.closeFastingPrintBtn && typeof el.closeFastingPrintBtn.focus === 'function') {
+      el.closeFastingPrintBtn.focus();
+    }
+  }
+
+  function closeFastingPrintModal() {
+    if (!el.fastingPrintModal) return;
+    el.fastingPrintModal.hidden = true;
+    if (el.printFastingBtn && typeof el.printFastingBtn.focus === 'function') {
+      el.printFastingBtn.focus();
+    }
   }
 
   function formatFactorParts(factors, entryTimestamp, entryObj) {

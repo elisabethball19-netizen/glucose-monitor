@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=29" />
+    <link rel="stylesheet" href="./styles.css?v=30" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -694,6 +694,9 @@
             <p id="recent-count-label" class="panel-subtitle">0 stored entries</p>
           </div>
           <div class="recent-controls">
+            <button type="button" id="print-fasting-btn" class="btn btn-secondary btn-sm print-fasting-trigger">
+              Print Fasting Log
+            </button>
             <input
               id="log-search-input"
               type="search"
@@ -762,13 +765,66 @@
       </div>
     </div>
 
+    <!-- Printable Fasting Blood Sugar History Modal -->
+    <div
+      id="fasting-print-modal"
+      class="modal-backdrop print-modal-backdrop"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fasting-print-title"
+    >
+      <div class="modal-card print-modal-card">
+        <div class="print-modal-toolbar">
+          <div class="print-sort-toggle" role="group" aria-label="Sort fasting readings">
+            <button
+              type="button"
+              id="fasting-sort-asc-btn"
+              class="btn btn-secondary btn-xs print-sort-btn is-selected"
+              data-fasting-sort="asc"
+              aria-pressed="true"
+            >
+              Oldest First
+            </button>
+            <button
+              type="button"
+              id="fasting-sort-desc-btn"
+              class="btn btn-secondary btn-xs print-sort-btn"
+              data-fasting-sort="desc"
+              aria-pressed="false"
+            >
+              Newest First
+            </button>
+          </div>
+          <div class="print-modal-actions">
+            <button type="button" id="fasting-print-action-btn" class="btn btn-primary btn-sm">
+              Print / Save PDF
+            </button>
+            <button type="button" id="close-fasting-print-btn" class="btn btn-secondary btn-sm">
+              Close
+            </button>
+          </div>
+        </div>
+
+        <div id="fasting-print-sheet" class="print-sheet">
+          <header class="print-sheet-header">
+            <h2 id="fasting-print-title" class="print-sheet-title">
+              GlycoTrace &mdash; Fasting Blood Sugar History
+            </h2>
+            <p id="fasting-print-meta" class="print-sheet-meta tabular"></p>
+          </header>
+          <ol id="fasting-print-list" class="print-fasting-list"></ol>
+        </div>
+      </div>
+    </div>
+
     <!-- Undo Toast -->
     <div id="toast-bar" class="toast-bar" hidden role="status">
       <span id="toast-message"></span>
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=29" defer></script>
-    <script src="./app.js?v=29" defer></script>
+    <script src="./fiber-dictionary.js?v=30" defer></script>
+    <script src="./app.js?v=30" defer></script>
   </body>
 </html>
