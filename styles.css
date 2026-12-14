@@ -1797,17 +1797,9 @@ select:focus-visible {
 .log-item {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
   padding: 12px 6px;
   border-bottom: 1px solid var(--border);
-}
-
-@media (min-width: 700px) {
-  .log-item {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
 }
 
 .log-item:last-child {
@@ -1826,18 +1818,41 @@ select:focus-visible {
   background: linear-gradient(90deg, rgba(217, 119, 6, 0.06), transparent 55%);
 }
 
-.log-item-main {
+.log-item-line1 {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 0;
 }
 
-.log-item-top {
+.log-item-primary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.log-item-line1-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.log-item-line2 {
+  font-size: 0.78rem;
+  color: var(--text-subtle);
+  line-height: 1.35;
+}
+
+.log-item-line3 {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+  word-break: break-word;
 }
 
 .log-glucose {
@@ -2127,7 +2142,17 @@ select:focus-visible {
   color: var(--accent);
 }
 
-/* Dedicated Fiber Counter */
+/* Fiber Counter inside History > Fiber */
+.history-fiber-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.history-fiber-panel[hidden] {
+  display: none;
+}
+
 .fiber-header {
   align-items: center;
 }
@@ -2198,7 +2223,7 @@ select:focus-visible {
 .fiber-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--in-range);
   transition: width 200ms ease;
 }
 
@@ -2393,26 +2418,46 @@ select:focus-visible {
 .fiber-item-grams {
   font-size: 0.875rem;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--in-range);
+  white-space: nowrap;
 }
 
-.fiber-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.fiber-item-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .fiber-week-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .fiber-week-row {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  width: 100%;
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr) 52px;
+  grid-template-columns: 82px minmax(0, 1fr) 52px;
   align-items: center;
   gap: 10px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.fiber-week-row:hover {
+  background: var(--surface-subtle);
+}
+
+.fiber-week-row.is-selected {
+  background: #f0fdf4;
+  border-color: var(--in-range);
 }
 
 .fiber-week-day {
@@ -2436,7 +2481,7 @@ select:focus-visible {
 .fiber-week-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--in-range);
 }
 
 .fiber-week-fill.is-goal-met {
@@ -2448,6 +2493,32 @@ select:focus-visible {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text);
+}
+
+.fiber-earlier-days-wrap {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fiber-earlier-days-wrap[hidden] {
+  display: none;
+}
+
+.fiber-earlier-toggle-btn {
+  align-self: flex-start;
+  font-size: 0.78rem;
+}
+
+.fiber-earlier-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.fiber-earlier-list[hidden] {
+  display: none;
 }
 
 /* Mobile Bottom Nav */

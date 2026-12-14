@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=33" />
+    <link rel="stylesheet" href="./styles.css?v=34" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -740,71 +740,6 @@
         </section>
       </div>
 
-      <!-- Dedicated Fiber Counter Page -->
-      <section id="fiber-section" class="panel fiber-panel" aria-labelledby="fiber-heading">
-        <div class="panel-header fiber-header">
-          <div>
-            <h2 id="fiber-heading" class="panel-title">Fiber Counter</h2>
-            <p class="panel-subtitle">
-              Daily fiber progress and itemized food breakdown from your Quick Log meals &amp; snacks.
-            </p>
-          </div>
-          <div class="fiber-header-controls">
-            <button type="button" id="fiber-log-meal-btn" class="btn btn-secondary btn-sm">
-              + Log Meal
-            </button>
-            <label for="fiber-goal-input" class="fiber-goal-control">
-              <span class="field-hint">Daily Target</span>
-              <div class="input-with-unit compact-fiber-wrap">
-                <input
-                  id="fiber-goal-input"
-                  type="number"
-                  inputmode="decimal"
-                  min="5"
-                  max="150"
-                  step="1"
-                  value="30"
-                  class="text-input mono-input text-input-sm"
-                  aria-label="Daily fiber target in grams"
-                />
-                <span class="input-suffix">g</span>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div class="fiber-summary-bar">
-          <div class="fiber-summary-top">
-            <div class="fiber-total-readout">
-              <span id="fiber-today-total" class="fiber-total-value tabular">0 g</span>
-              <span id="fiber-today-goal-meta" class="fiber-total-meta tabular">of 30 g goal (0%)</span>
-            </div>
-            <span id="fiber-today-remaining" class="fiber-remaining-meta tabular">30 g left</span>
-          </div>
-          <div class="fiber-progress-track" aria-hidden="true">
-            <div id="fiber-progress-fill" class="fiber-progress-fill" style="width: 0%;"></div>
-          </div>
-        </div>
-
-        <div class="fiber-content-grid">
-          <div class="fiber-today-col">
-            <div class="fiber-subhead">
-              <h3 class="fiber-subhead-title">Today&apos;s Fiber Items</h3>
-              <span id="fiber-today-count" class="field-hint tabular">0 items</span>
-            </div>
-            <div id="fiber-today-list" class="fiber-list"></div>
-          </div>
-
-          <div class="fiber-week-col">
-            <div class="fiber-subhead">
-              <h3 class="fiber-subhead-title">7-Day Daily Totals</h3>
-              <span class="field-hint">Incl. meal logs</span>
-            </div>
-            <div id="fiber-week-summary" class="fiber-week-list"></div>
-          </div>
-        </div>
-      </section>
-
       <!-- Recent Log List -->
       <section id="recent-section" class="panel" aria-labelledby="recent-heading">
         <div class="panel-header panel-header-history">
@@ -872,6 +807,79 @@
         </div>
 
         <div id="history-exercise-summary" class="history-exercise-summary" hidden></div>
+
+        <div id="history-fiber-panel" class="history-fiber-panel" hidden>
+          <div class="panel-header fiber-header">
+            <div>
+              <h3 id="fiber-heading" class="panel-title">Fiber Counter</h3>
+              <p class="panel-subtitle">
+                Daily fiber progress and itemized food breakdown from your Quick Log meals &amp; snacks.
+              </p>
+            </div>
+            <div class="fiber-header-controls">
+              <label for="fiber-goal-input" class="fiber-goal-control">
+                <span class="field-hint">Daily Target</span>
+                <div class="input-with-unit compact-fiber-wrap">
+                  <input
+                    id="fiber-goal-input"
+                    type="number"
+                    inputmode="decimal"
+                    min="5"
+                    max="150"
+                    step="1"
+                    value="30"
+                    class="text-input mono-input text-input-sm"
+                    aria-label="Daily fiber target in grams"
+                  />
+                  <span class="input-suffix">g</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="fiber-summary-bar">
+            <div class="fiber-summary-top">
+              <div class="fiber-total-readout">
+                <span id="fiber-today-total" class="fiber-total-value tabular">0 g</span>
+                <span id="fiber-today-goal-meta" class="fiber-total-meta tabular">of 30 g goal (0%)</span>
+              </div>
+              <span id="fiber-today-remaining" class="fiber-remaining-meta tabular">30 g remaining</span>
+            </div>
+            <div class="fiber-progress-track" aria-hidden="true">
+              <div id="fiber-progress-fill" class="fiber-progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div class="fiber-content-grid">
+            <div class="fiber-today-col">
+              <div class="fiber-subhead">
+                <h4 id="fiber-day-heading" class="fiber-subhead-title">Today&apos;s Fiber Items</h4>
+                <span id="fiber-today-count" class="field-hint tabular">0 items</span>
+              </div>
+              <div id="fiber-today-list" class="fiber-list log-list"></div>
+            </div>
+
+            <div class="fiber-week-col">
+              <div class="fiber-subhead">
+                <h4 class="fiber-subhead-title">7-Day Daily Totals</h4>
+                <span class="field-hint">Incl. meal logs</span>
+              </div>
+              <div id="fiber-week-summary" class="fiber-week-list"></div>
+              <div id="fiber-earlier-days-wrap" class="fiber-earlier-days-wrap" hidden>
+                <button
+                  type="button"
+                  id="fiber-earlier-toggle-btn"
+                  class="inline-link-btn fiber-earlier-toggle-btn"
+                  aria-expanded="false"
+                >
+                  Show earlier days
+                </button>
+                <div id="fiber-earlier-list" class="fiber-week-list fiber-earlier-list" hidden></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div id="recent-log-list" class="log-list"></div>
       </section>
 
@@ -1004,7 +1012,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=33" defer></script>
-    <script src="./app.js?v=33" defer></script>
+    <script src="./fiber-dictionary.js?v=34" defer></script>
+    <script src="./app.js?v=34" defer></script>
   </body>
 </html>
