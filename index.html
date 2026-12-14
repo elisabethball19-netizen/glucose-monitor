@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=32" />
+    <link rel="stylesheet" href="./styles.css?v=33" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -68,59 +68,123 @@
           <span id="kpi-avg-meta" class="summary-sub">Context targets</span>
         </div>
 
-        <div class="summary-card">
-          <span id="kpi-tir-label" class="summary-label">In Range</span>
-          <div class="summary-value-row">
-            <span id="kpi-tir-value" class="summary-value tabular">—</span>
-            <span class="summary-unit">%</span>
-          </div>
-          <span id="kpi-tir-meta" class="summary-sub">0 readings in range</span>
-        </div>
-
-        <div id="kpi-fiber-card" class="summary-card summary-card-fiber">
-          <div class="kpi-fiber-head">
-            <span class="summary-label">Today&apos;s Fiber</span>
-            <div class="kpi-fiber-head-actions">
+        <div id="kpi-sets-card" class="summary-card summary-card-inline">
+          <div class="kpi-card-head">
+            <span class="summary-label">Hourly Sets</span>
+            <div class="kpi-card-head-actions">
               <button
                 type="button"
-                id="kpi-fiber-edit-btn"
-                class="kpi-action-btn"
+                id="kpi-sets-edit-btn"
+                class="kpi-action-btn kpi-icon-btn"
+                aria-label="Edit daily hourly sets target"
+                title="Edit target"
                 aria-expanded="false"
-                aria-controls="kpi-fiber-inline-wrap"
+                aria-controls="kpi-sets-inline-wrap"
               >
-                Edit
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               </button>
               <button
                 type="button"
-                id="kpi-fiber-goal-save"
-                class="kpi-action-btn kpi-action-save"
+                id="kpi-sets-goal-save"
+                class="kpi-action-btn kpi-action-save kpi-icon-btn"
+                aria-label="Save hourly sets target"
+                title="Save"
                 hidden
               >
-                Save
+                &#10003;
               </button>
               <button
                 type="button"
-                id="kpi-fiber-goal-cancel"
-                class="kpi-action-btn kpi-action-cancel"
-                aria-label="Cancel editing daily fiber goal"
+                id="kpi-sets-goal-cancel"
+                class="kpi-action-btn kpi-action-cancel kpi-icon-btn"
+                aria-label="Cancel editing hourly sets target"
+                title="Cancel"
                 hidden
               >
                 &#10005;
               </button>
             </div>
           </div>
-          <div class="summary-value-row kpi-fiber-value-row">
+          <div class="summary-value-row kpi-inline-value-row">
+            <span id="kpi-sets-value" class="summary-value tabular">0</span>
+            <span class="summary-unit kpi-inline-slash">/</span>
+            <button
+              type="button"
+              id="kpi-sets-target"
+              class="kpi-inline-target-btn tabular"
+              aria-label="Edit daily hourly sets target"
+            >
+              8
+            </button>
+            <span id="kpi-sets-inline-wrap" class="kpi-inline-wrap" hidden>
+              <input
+                id="kpi-sets-goal-input"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="48"
+                step="1"
+                value="8"
+                class="text-input mono-input kpi-inline-input"
+                aria-label="Daily hourly sets target"
+              />
+            </span>
+          </div>
+          <div class="kpi-progress-track" aria-hidden="true">
+            <div id="kpi-sets-fill" class="kpi-progress-fill" style="width: 0%;"></div>
+          </div>
+          <span id="kpi-sets-meta" class="summary-sub">8 left today</span>
+        </div>
+
+        <div id="kpi-fiber-card" class="summary-card summary-card-inline summary-card-fiber">
+          <div class="kpi-card-head">
+            <span class="summary-label">Today&apos;s Fiber</span>
+            <div class="kpi-card-head-actions">
+              <button
+                type="button"
+                id="kpi-fiber-edit-btn"
+                class="kpi-action-btn kpi-icon-btn"
+                aria-label="Edit daily fiber goal"
+                title="Edit goal"
+                aria-expanded="false"
+                aria-controls="kpi-fiber-inline-wrap"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </button>
+              <button
+                type="button"
+                id="kpi-fiber-goal-save"
+                class="kpi-action-btn kpi-action-save kpi-icon-btn"
+                aria-label="Save daily fiber goal"
+                title="Save"
+                hidden
+              >
+                &#10003;
+              </button>
+              <button
+                type="button"
+                id="kpi-fiber-goal-cancel"
+                class="kpi-action-btn kpi-action-cancel kpi-icon-btn"
+                aria-label="Cancel editing daily fiber goal"
+                title="Cancel"
+                hidden
+              >
+                &#10005;
+              </button>
+            </div>
+          </div>
+          <div class="summary-value-row kpi-inline-value-row">
             <span id="kpi-fiber-value" class="summary-value tabular">0g</span>
-            <span class="summary-unit kpi-fiber-slash">/</span>
+            <span class="summary-unit kpi-inline-slash">/</span>
             <button
               type="button"
               id="kpi-fiber-target"
-              class="kpi-fiber-target-btn tabular"
+              class="kpi-inline-target-btn tabular"
               aria-label="Edit daily fiber goal"
             >
               30g
             </button>
-            <span id="kpi-fiber-inline-wrap" class="kpi-fiber-inline-wrap" hidden>
+            <span id="kpi-fiber-inline-wrap" class="kpi-inline-wrap" hidden>
               <input
                 id="kpi-fiber-goal-input"
                 type="number"
@@ -129,14 +193,14 @@
                 max="150"
                 step="1"
                 value="30"
-                class="text-input mono-input kpi-fiber-inline-input"
+                class="text-input mono-input kpi-inline-input"
                 aria-label="Daily fiber target in grams"
               />
               <span class="summary-unit">g</span>
             </span>
           </div>
-          <div class="kpi-fiber-track" aria-hidden="true">
-            <div id="kpi-fiber-fill" class="kpi-fiber-fill" style="width: 0%;"></div>
+          <div class="kpi-progress-track" aria-hidden="true">
+            <div id="kpi-fiber-fill" class="kpi-progress-fill" style="width: 0%;"></div>
           </div>
           <span id="kpi-fiber-meta" class="summary-sub">30g left</span>
         </div>
@@ -176,18 +240,17 @@
                 class="log-mode-btn"
                 role="tab"
                 aria-selected="false"
-                data-log-mode="bedtimeSnack"
-              >
-                Bedtime Snack
-              </button>
-              <button
-                type="button"
-                class="log-mode-btn"
-                role="tab"
-                aria-selected="false"
                 data-log-mode="activity"
               >
                 Activity / Meds
+              </button>
+              <button
+                type="button"
+                id="quick-add-set-btn"
+                class="log-mode-action-btn"
+                aria-label="Log 1 hourly movement set"
+              >
+                +1 Set
               </button>
             </div>
 
@@ -304,8 +367,24 @@
                   <span>Allow optional note when selected</span>
                 </label>
                 <div class="inline-actions-row">
-                  <button type="button" id="confirm-add-factor-btn" class="btn btn-primary btn-sm">Add</button>
-                  <button type="button" id="cancel-add-factor-btn" class="btn btn-secondary btn-sm">Cancel</button>
+                  <button
+                    type="button"
+                    id="confirm-add-factor-btn"
+                    class="btn btn-primary btn-xs btn-icon-sq"
+                    aria-label="Add custom factor"
+                    title="Add"
+                  >
+                    &#10003;
+                  </button>
+                  <button
+                    type="button"
+                    id="cancel-add-factor-btn"
+                    class="btn btn-secondary btn-xs btn-icon-sq"
+                    aria-label="Cancel adding custom factor"
+                    title="Cancel"
+                  >
+                    &#10005;
+                  </button>
                 </div>
               </div>
             </div>
@@ -377,8 +456,13 @@
                 </div>
                 <div id="meal-items-list" class="meal-items-list"></div>
                 <div class="meal-items-footer">
-                  <button type="button" id="add-meal-item-btn" class="btn btn-secondary btn-sm">
-                    + Add food
+                  <button
+                    type="button"
+                    id="add-meal-item-btn"
+                    class="btn btn-secondary btn-xs"
+                    aria-label="Add another food item"
+                  >
+                    + Food
                   </button>
                 </div>
               </div>
@@ -390,8 +474,7 @@
                 <div class="factor-card-head">
                   <div class="factor-card-title">Exercise</div>
                   <label id="activity-exercise-toggle-wrap" class="context-note-opt" hidden>
-                    <input id="activity-include-exercise" type="checkbox" />
-                    <span>Log exercise</span>
+                    <input id="activity-include-exercise" type="checkbox" aria-label="Include exercise" />
                   </label>
                 </div>
                 <div id="exercise-controls-wrap" class="exercise-controls-wrap">
@@ -442,8 +525,7 @@
                 <div class="factor-card-head">
                   <div class="factor-card-title">OTC / Medication</div>
                   <label id="activity-meds-toggle-wrap" class="context-note-opt" hidden>
-                    <input id="activity-include-meds" type="checkbox" />
-                    <span>Log</span>
+                    <input id="activity-include-meds" type="checkbox" aria-label="Include OTC or medication" />
                   </label>
                 </div>
                 <div id="meds-controls-wrap" class="factor-card-body">
@@ -462,8 +544,7 @@
                 <div class="factor-card-head">
                   <div class="factor-card-title">Other Note</div>
                   <label id="activity-other-toggle-wrap" class="context-note-opt" hidden>
-                    <input id="activity-include-other" type="checkbox" />
-                    <span>Log</span>
+                    <input id="activity-include-other" type="checkbox" aria-label="Include other note" />
                   </label>
                 </div>
                 <div id="other-controls-wrap" class="factor-card-body">
@@ -485,8 +566,7 @@
                 <span>States / Symptoms <span id="states-optional-hint" class="field-hint">(optional)</span></span>
                 <div class="context-header-action">
                   <label id="activity-states-toggle-wrap" class="context-note-opt" hidden>
-                    <input id="activity-include-states" type="checkbox" />
-                    <span>Log</span>
+                    <input id="activity-include-states" type="checkbox" aria-label="Include states or symptoms" />
                   </label>
                   <button
                     type="button"
@@ -510,15 +590,38 @@
                     placeholder="Custom tag (e.g. Fatigue, Travel)"
                     class="text-input text-input-sm"
                   />
-                  <button type="button" id="confirm-add-state-btn" class="btn btn-primary btn-sm">Add</button>
-                  <button type="button" id="cancel-add-state-btn" class="btn btn-secondary btn-sm">Cancel</button>
+                  <button
+                    type="button"
+                    id="confirm-add-state-btn"
+                    class="btn btn-primary btn-xs btn-icon-sq"
+                    aria-label="Add state tag"
+                    title="Add"
+                  >
+                    &#10003;
+                  </button>
+                  <button
+                    type="button"
+                    id="cancel-add-state-btn"
+                    class="btn btn-secondary btn-xs btn-icon-sq"
+                    aria-label="Cancel adding state tag"
+                    title="Cancel"
+                  >
+                    &#10005;
+                  </button>
                 </div>
               </div>
             </div>
 
             <div id="form-actions-bar" class="form-actions">
-              <button type="button" id="cancel-edit-btn" class="btn btn-secondary" hidden>
-                Cancel
+              <button
+                type="button"
+                id="cancel-edit-btn"
+                class="btn btn-secondary btn-icon-action"
+                aria-label="Cancel editing entry"
+                title="Cancel"
+                hidden
+              >
+                &#10005;
               </button>
               <button type="submit" class="btn btn-primary btn-full js-save-entry-btn">
                 Save Entry
@@ -704,17 +807,59 @@
 
       <!-- Recent Log List -->
       <section id="recent-section" class="panel" aria-labelledby="recent-heading">
-        <div class="panel-header">
+        <div class="panel-header panel-header-history">
           <div>
             <h2 id="recent-heading" class="panel-title">History</h2>
             <p id="recent-count-label" class="panel-subtitle">0 stored entries</p>
           </div>
-          <div class="recent-controls">
-            <button type="button" id="print-fasting-btn" class="btn btn-secondary btn-sm print-fasting-trigger">
-              Print Fasting Log
+          <div class="history-subtabs" role="tablist" aria-label="History category filter">
+            <button
+              type="button"
+              class="history-subtab-btn is-selected"
+              role="tab"
+              aria-selected="true"
+              data-history-tab="all"
+            >
+              All
             </button>
-            <button type="button" id="print-fiber-btn" class="btn btn-secondary btn-sm print-fasting-trigger">
-              Print Fiber Log
+            <button
+              type="button"
+              class="history-subtab-btn"
+              role="tab"
+              aria-selected="false"
+              data-history-tab="glucose"
+            >
+              Blood Sugar
+            </button>
+            <button
+              type="button"
+              class="history-subtab-btn"
+              role="tab"
+              aria-selected="false"
+              data-history-tab="fiber"
+            >
+              Fiber
+            </button>
+            <button
+              type="button"
+              class="history-subtab-btn"
+              role="tab"
+              aria-selected="false"
+              data-history-tab="exercise"
+            >
+              Exercise
+            </button>
+          </div>
+          <div class="recent-controls">
+            <button
+              type="button"
+              id="history-print-btn"
+              class="btn btn-secondary btn-sm history-print-trigger"
+              aria-label="Print All history"
+              title="Print active tab"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>Print</span>
             </button>
             <input
               id="log-search-input"
@@ -726,6 +871,7 @@
           </div>
         </div>
 
+        <div id="history-exercise-summary" class="history-exercise-summary" hidden></div>
         <div id="recent-log-list" class="log-list"></div>
       </section>
 
@@ -784,122 +930,66 @@
       </div>
     </div>
 
-    <!-- Printable Fasting Blood Sugar History Modal -->
+    <!-- Unified Printable History Modal (All / Blood Sugar / Fiber / Exercise) -->
     <div
-      id="fasting-print-modal"
+      id="history-print-modal"
       class="modal-backdrop print-modal-backdrop"
       hidden
       role="dialog"
       aria-modal="true"
-      aria-labelledby="fasting-print-title"
+      aria-labelledby="history-print-title"
     >
       <div class="modal-card print-modal-card">
-        <div id="fasting-print-sheet" class="print-sheet">
+        <div id="history-print-sheet" class="print-sheet">
           <header class="print-sheet-header">
-            <h2 id="fasting-print-title" class="print-sheet-title">
-              GlycoTrace &mdash; Fasting Blood Sugar History
+            <h2 id="history-print-title" class="print-sheet-title">
+              GlycoTrace &mdash; History
             </h2>
-            <p id="fasting-print-meta" class="print-sheet-meta tabular"></p>
+            <p id="history-print-meta" class="print-sheet-meta tabular"></p>
           </header>
-          <ol id="fasting-print-list" class="print-fasting-list"></ol>
+          <div id="history-print-body"></div>
         </div>
 
         <div class="print-modal-toolbar">
-          <div class="print-sort-toggle" role="group" aria-label="Sort fasting readings">
+          <div class="print-sort-toggle" role="group" aria-label="Sort print entries">
             <button
               type="button"
-              id="fasting-sort-asc-btn"
+              id="print-sort-asc-btn"
               class="btn btn-secondary btn-xs print-sort-btn is-selected"
-              data-fasting-sort="asc"
+              data-print-sort="asc"
+              aria-label="Sort oldest first"
+              title="Oldest first"
               aria-pressed="true"
             >
-              Oldest &uarr;
+              &uarr;
             </button>
             <button
               type="button"
-              id="fasting-sort-desc-btn"
+              id="print-sort-desc-btn"
               class="btn btn-secondary btn-xs print-sort-btn"
-              data-fasting-sort="desc"
+              data-print-sort="desc"
+              aria-label="Sort newest first"
+              title="Newest first"
               aria-pressed="false"
             >
-              Newest &darr;
+              &darr;
             </button>
           </div>
           <div class="print-modal-actions">
             <button
               type="button"
-              id="fasting-print-action-btn"
+              id="print-action-btn"
               class="btn btn-primary btn-sm print-action-btn"
             >
-              Print / Save PDF
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>Print</span>
             </button>
             <button
               type="button"
-              id="close-fasting-print-btn"
+              id="close-print-btn"
               class="btn btn-secondary btn-sm print-close-btn"
-              aria-label="Close fasting print preview"
-            >
-              &#10005;
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Printable Daily Fiber Log Modal -->
-    <div
-      id="fiber-print-modal"
-      class="modal-backdrop print-modal-backdrop"
-      hidden
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="fiber-print-title"
-    >
-      <div class="modal-card print-modal-card">
-        <div id="fiber-print-sheet" class="print-sheet">
-          <header class="print-sheet-header">
-            <h2 id="fiber-print-title" class="print-sheet-title">
-              GlycoTrace &mdash; Daily Fiber History
-            </h2>
-            <p id="fiber-print-meta" class="print-sheet-meta tabular"></p>
-          </header>
-          <ol id="fiber-print-list" class="print-fiber-list"></ol>
-        </div>
-
-        <div class="print-modal-toolbar">
-          <div class="print-sort-toggle" role="group" aria-label="Sort daily fiber log">
-            <button
-              type="button"
-              id="fiber-sort-asc-btn"
-              class="btn btn-secondary btn-xs print-sort-btn is-selected"
-              data-fiber-sort="asc"
-              aria-pressed="true"
-            >
-              Oldest &uarr;
-            </button>
-            <button
-              type="button"
-              id="fiber-sort-desc-btn"
-              class="btn btn-secondary btn-xs print-sort-btn"
-              data-fiber-sort="desc"
-              aria-pressed="false"
-            >
-              Newest &darr;
-            </button>
-          </div>
-          <div class="print-modal-actions">
-            <button
-              type="button"
-              id="fiber-print-action-btn"
-              class="btn btn-primary btn-sm print-action-btn"
-            >
-              Print / Save PDF
-            </button>
-            <button
-              type="button"
-              id="close-fiber-print-btn"
-              class="btn btn-secondary btn-sm print-close-btn"
-              aria-label="Close daily fiber print preview"
+              aria-label="Close print preview"
+              title="Close"
             >
               &#10005;
             </button>
@@ -914,7 +1004,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=32" defer></script>
-    <script src="./app.js?v=32" defer></script>
+    <script src="./fiber-dictionary.js?v=33" defer></script>
+    <script src="./app.js?v=33" defer></script>
   </body>
 </html>

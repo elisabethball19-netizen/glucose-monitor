@@ -8,9 +8,12 @@
   const CUSTOM_STATES_KEY = 'glycotrace_custom_states_v1';
   const FIBER_ENTRIES_KEY = 'glycotrace_fiber_entries_v1';
   const FIBER_GOAL_KEY = 'glycotrace_fiber_goal_v1';
+  const HOURLY_SET_TARGET_KEY = 'glycotrace_hourly_set_target';
+  const HISTORY_TAB_KEY = 'glycotrace_history_tab_v1';
   const PERSONAL_FIBER_KEY = 'glycotrace_personal_fiber_v1';
   const CHART_PREFS_KEY = 'glycotrace_chart_prefs_v1';
   const VALID_CHART_RANGES = ['7', '14', '30', '90', 'all'];
+  const VALID_HISTORY_TABS = ['all', 'glucose', 'fiber', 'exercise'];
   const CHART_OVERLAY_KEYS = [
     'daytime',
     'fasting',
@@ -23,6 +26,11 @@
     'other',
   ];
   const DEFAULT_FIBER_GOAL_G = 30;
+  const DEFAULT_HOURLY_SET_TARGET = 8;
+  const ICON_EDIT_SVG =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+  const ICON_DELETE_SVG =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
   const BUILTIN_CONTEXTS = [
     'Before Meal',
     'After Meal',
@@ -165,6 +173,7 @@
     entries: loadEntries(),
     fiberEntries: [],
     fiberGoalG: DEFAULT_FIBER_GOAL_G,
+    hourlySetTarget: DEFAULT_HOURLY_SET_TARGET,
     personalFiberDict: {},
     mealHistory: [],
     exerciseHistory: [],
@@ -206,9 +215,9 @@
     inlineEditEntryId: null,
     inlineEditDraft: null,
     pendingDeleteId: null,
+    historyTab: 'all', // 'all' | 'glucose' | 'fiber' | 'exercise'
     searchQuery: '',
-    fastingPrintSort: 'asc',
-    fiberPrintSort: 'asc',
+    printSort: 'asc',
     undoSnapshot: null,
     undoTimer: null,
     deferredInstallPrompt: null,
@@ -224,9 +233,16 @@
     kpiLatestMeta: document.getElementById('kpi-latest-meta'),
     kpiAvgVal: document.getElementById('kpi-avg-value'),
     kpiAvgMeta: document.getElementById('kpi-avg-meta'),
-    kpiTirLabel: document.getElementById('kpi-tir-label'),
-    kpiTirVal: document.getElementById('kpi-tir-value'),
-    kpiTirMeta: document.getElementById('kpi-tir-meta'),
+    kpiSetsCard: document.getElementById('kpi-sets-card'),
+    kpiSetsEditBtn: document.getElementById('kpi-sets-edit-btn'),
+    kpiSetsValue: document.getElementById('kpi-sets-value'),
+    kpiSetsTarget: document.getElementById('kpi-sets-target'),
+    kpiSetsInlineWrap: document.getElementById('kpi-sets-inline-wrap'),
+    kpiSetsFill: document.getElementById('kpi-sets-fill'),
+    kpiSetsMeta: document.getElementById('kpi-sets-meta'),
+    kpiSetsGoalInput: document.getElementById('kpi-sets-goal-input'),
+    kpiSetsGoalSave: document.getElementById('kpi-sets-goal-save'),
+    kpiSetsGoalCancel: document.getElementById('kpi-sets-goal-cancel'),
     kpiFiberCard: document.getElementById('kpi-fiber-card'),
     kpiFiberEditBtn: document.getElementById('kpi-fiber-edit-btn'),
     kpiFiberValue: document.getElementById('kpi-fiber-value'),
@@ -239,6 +255,7 @@
     kpiFiberGoalCancel: document.getElementById('kpi-fiber-goal-cancel'),
     entryForm: document.getElementById('entry-form'),
     logModeBtns: document.querySelectorAll('.log-mode-btn'),
+    quickAddSetBtn: document.getElementById('quick-add-set-btn'),
     editingId: document.getElementById('editing-id'),
     saveEntryBtn: document.getElementById('save-entry-btn'),
     quickGlucoseRow: document.getElementById('quick-glucose-row'),
@@ -332,24 +349,19 @@
     fiberTodayList: document.getElementById('fiber-today-list'),
     fiberWeekSummary: document.getElementById('fiber-week-summary'),
     recentCountLabel: document.getElementById('recent-count-label'),
-    printFastingBtn: document.getElementById('print-fasting-btn'),
-    printFiberBtn: document.getElementById('print-fiber-btn'),
+    historySubtabBtns: document.querySelectorAll('.history-subtab-btn'),
+    historyPrintBtn: document.getElementById('history-print-btn'),
     logSearchInput: document.getElementById('log-search-input'),
+    historyExerciseSummary: document.getElementById('history-exercise-summary'),
     recentLogList: document.getElementById('recent-log-list'),
-    fastingPrintModal: document.getElementById('fasting-print-modal'),
-    fastingSortAscBtn: document.getElementById('fasting-sort-asc-btn'),
-    fastingSortDescBtn: document.getElementById('fasting-sort-desc-btn'),
-    fastingPrintActionBtn: document.getElementById('fasting-print-action-btn'),
-    closeFastingPrintBtn: document.getElementById('close-fasting-print-btn'),
-    fastingPrintMeta: document.getElementById('fasting-print-meta'),
-    fastingPrintList: document.getElementById('fasting-print-list'),
-    fiberPrintModal: document.getElementById('fiber-print-modal'),
-    fiberSortAscBtn: document.getElementById('fiber-sort-asc-btn'),
-    fiberSortDescBtn: document.getElementById('fiber-sort-desc-btn'),
-    fiberPrintActionBtn: document.getElementById('fiber-print-action-btn'),
-    closeFiberPrintBtn: document.getElementById('close-fiber-print-btn'),
-    fiberPrintMeta: document.getElementById('fiber-print-meta'),
-    fiberPrintList: document.getElementById('fiber-print-list'),
+    historyPrintModal: document.getElementById('history-print-modal'),
+    historyPrintTitle: document.getElementById('history-print-title'),
+    historyPrintMeta: document.getElementById('history-print-meta'),
+    historyPrintBody: document.getElementById('history-print-body'),
+    printSortAscBtn: document.getElementById('print-sort-asc-btn'),
+    printSortDescBtn: document.getElementById('print-sort-desc-btn'),
+    printActionBtn: document.getElementById('print-action-btn'),
+    closePrintBtn: document.getElementById('close-print-btn'),
     loadSampleBtn: document.getElementById('load-sample-btn'),
     exportJsonBtn: document.getElementById('export-json-btn'),
     importJsonInput: document.getElementById('import-json-input'),
@@ -366,12 +378,15 @@
   initInstallHandling();
   initConnectivityBanner();
   loadFiberData();
+  loadHourlySetTarget();
+  loadHistoryTab();
   initHistories();
   loadCustomFactors();
   loadChartPrefs();
   loadCustomStates();
   renderContextOptions();
   syncChartControlsUI();
+  syncHistoryTabsUI();
   renderStateTags();
   clearTimestampInput();
   clearEventTimestampInput();
@@ -712,6 +727,58 @@
     savePersonalFiberDict();
   }
 
+  function loadHourlySetTarget() {
+    try {
+      const raw = localStorage.getItem(HOURLY_SET_TARGET_KEY);
+      if (raw) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 48) {
+          state.hourlySetTarget = Math.round(parsed);
+        }
+      }
+    } catch {
+      state.hourlySetTarget = DEFAULT_HOURLY_SET_TARGET;
+    }
+    if (el.kpiSetsGoalInput) {
+      el.kpiSetsGoalInput.value = String(state.hourlySetTarget);
+    }
+  }
+
+  function saveHourlySetTarget() {
+    try {
+      localStorage.setItem(HOURLY_SET_TARGET_KEY, String(state.hourlySetTarget));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }
+
+  function loadHistoryTab() {
+    try {
+      const raw = localStorage.getItem(HISTORY_TAB_KEY);
+      if (raw && VALID_HISTORY_TABS.includes(raw)) {
+        state.historyTab = raw;
+      }
+    } catch {
+      state.historyTab = 'all';
+    }
+  }
+
+  function saveHistoryTab() {
+    try {
+      localStorage.setItem(HISTORY_TAB_KEY, state.historyTab);
+    } catch {
+      // Ignore storage quota issues
+    }
+  }
+
+  function isHourlySetEntry(entry) {
+    if (!entry) return false;
+    if (entry.type === 'hourly_set' || entry.category === 'hourly_set') return true;
+    const ex = entry.factors?.exercise;
+    if (ex && (ex.category === 'hourly_set' || ex.type === 'Hourly Movement')) return true;
+    return normalizeContextName(entry.context) === 'Hourly Set';
+  }
+
   function normalizeExerciseIntensity(raw) {
     if (raw === 'Low' || raw === 'Light') return 'Low';
     if (raw === 'High' || raw === 'Vigorous') return 'High';
@@ -719,7 +786,12 @@
   }
 
   function normalizeExerciseType(raw) {
-    return raw === 'Strength' ? 'Strength' : 'Cardio';
+    if (raw === 'Strength') return 'Strength';
+    if (raw === 'Hourly Movement' || raw === 'hourly_set' || raw === 'Hourly Set') {
+      return 'Hourly Movement';
+    }
+    if (raw === 'Flexibility' || raw === 'Other') return raw;
+    return 'Cardio';
   }
 
   function initHistories() {
@@ -1024,8 +1096,10 @@
 
   function recordExerciseHistory(ex) {
     if (!ex || typeof ex.durationMin !== 'number') return;
+    const exType = normalizeExerciseType(ex.type);
+    if (exType === 'Hourly Movement' || ex.category === 'hourly_set') return;
     const normalized = {
-      type: normalizeExerciseType(ex.type),
+      type: exType,
       intensity: normalizeExerciseIntensity(ex.intensity),
       durationMin: Math.round(ex.durationMin),
       note: (ex.note || '').trim(),
@@ -1069,7 +1143,12 @@
           }
         }
       });
-      if (f.exercise && typeof f.exercise.durationMin === 'number') {
+      if (
+        f.exercise &&
+        typeof f.exercise.durationMin === 'number' &&
+        !isHourlySetEntry(entry) &&
+        normalizeExerciseType(f.exercise.type) !== 'Hourly Movement'
+      ) {
         const normalized = {
           type: normalizeExerciseType(f.exercise.type),
           intensity: normalizeExerciseIntensity(f.exercise.intensity),
@@ -1090,88 +1169,143 @@
   }
 
   // --- Event Bindings ---
-  function bindEvents() {
-    if (el.kpiFiberEditBtn && el.kpiFiberInlineWrap) {
-      const openKpiFiberEditor = () => {
-        if (el.kpiFiberTarget) el.kpiFiberTarget.hidden = true;
-        el.kpiFiberInlineWrap.hidden = false;
-        el.kpiFiberEditBtn.hidden = true;
-        el.kpiFiberEditBtn.setAttribute('aria-expanded', 'true');
-        if (el.kpiFiberGoalSave) el.kpiFiberGoalSave.hidden = false;
-        if (el.kpiFiberGoalCancel) el.kpiFiberGoalCancel.hidden = false;
-        if (el.kpiFiberGoalInput) {
-          el.kpiFiberGoalInput.classList.remove('is-invalid');
-          el.kpiFiberGoalInput.value = String(state.fiberGoalG || DEFAULT_FIBER_GOAL_G);
-          el.kpiFiberGoalInput.focus();
-          if (typeof el.kpiFiberGoalInput.select === 'function') el.kpiFiberGoalInput.select();
+  function bindInlineKpiTargetEditor({
+    editBtn,
+    targetBtn,
+    inlineWrap,
+    inputEl,
+    saveBtn,
+    cancelBtn,
+    metaEl,
+    getValue,
+    min,
+    max,
+    integerOnly,
+    invalidMsg,
+    onSave,
+  }) {
+    if (!editBtn || !inlineWrap || !inputEl) return;
+
+    const openEditor = () => {
+      if (targetBtn) targetBtn.hidden = true;
+      inlineWrap.hidden = false;
+      editBtn.hidden = true;
+      editBtn.setAttribute('aria-expanded', 'true');
+      if (saveBtn) saveBtn.hidden = false;
+      if (cancelBtn) cancelBtn.hidden = false;
+      inputEl.classList.remove('is-invalid');
+      inputEl.value = String(getValue());
+      inputEl.focus();
+      if (typeof inputEl.select === 'function') inputEl.select();
+    };
+
+    const closeEditor = () => {
+      inlineWrap.hidden = true;
+      if (targetBtn) targetBtn.hidden = false;
+      if (saveBtn) saveBtn.hidden = true;
+      if (cancelBtn) cancelBtn.hidden = true;
+      editBtn.hidden = false;
+      editBtn.setAttribute('aria-expanded', 'false');
+      inputEl.classList.remove('is-invalid');
+      if (metaEl) metaEl.className = 'summary-sub';
+      renderSummary();
+    };
+
+    const saveEditor = () => {
+      const parsed = Number(inputEl.value);
+      if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+        inputEl.classList.add('is-invalid');
+        inputEl.focus();
+        if (metaEl) {
+          metaEl.textContent = invalidMsg;
+          metaEl.className = 'summary-sub status-danger';
         }
-      };
-      const closeKpiFiberEditor = () => {
-        el.kpiFiberInlineWrap.hidden = true;
-        if (el.kpiFiberTarget) el.kpiFiberTarget.hidden = false;
-        if (el.kpiFiberGoalSave) el.kpiFiberGoalSave.hidden = true;
-        if (el.kpiFiberGoalCancel) el.kpiFiberGoalCancel.hidden = true;
-        el.kpiFiberEditBtn.hidden = false;
-        el.kpiFiberEditBtn.setAttribute('aria-expanded', 'false');
-        if (el.kpiFiberGoalInput) el.kpiFiberGoalInput.classList.remove('is-invalid');
-        if (el.kpiFiberMeta) el.kpiFiberMeta.className = 'summary-sub';
+        return;
+      }
+      const nextVal = integerOnly ? Math.round(parsed) : roundFiber(parsed);
+      onSave(nextVal);
+      closeEditor();
+    };
+
+    editBtn.addEventListener('click', openEditor);
+    if (targetBtn) targetBtn.addEventListener('click', openEditor);
+    if (saveBtn) saveBtn.addEventListener('click', saveEditor);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeEditor);
+    inputEl.addEventListener('input', () => {
+      if (inputEl.classList.contains('is-invalid')) {
+        inputEl.classList.remove('is-invalid');
         renderSummary();
-      };
-      const saveKpiFiberGoal = () => {
-        const parsed = Number(el.kpiFiberGoalInput?.value);
-        if (!Number.isFinite(parsed) || parsed < 5 || parsed > 150) {
-          if (el.kpiFiberGoalInput) {
-            el.kpiFiberGoalInput.classList.add('is-invalid');
-            el.kpiFiberGoalInput.focus();
-          }
-          if (el.kpiFiberMeta) {
-            el.kpiFiberMeta.textContent = 'Enter 5–150 g';
-            el.kpiFiberMeta.className = 'summary-sub status-danger';
-          }
-          return;
+      }
+    });
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveEditor();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeEditor();
+      }
+    });
+  }
+
+  function bindEvents() {
+    bindInlineKpiTargetEditor({
+      editBtn: el.kpiSetsEditBtn,
+      targetBtn: el.kpiSetsTarget,
+      inlineWrap: el.kpiSetsInlineWrap,
+      inputEl: el.kpiSetsGoalInput,
+      saveBtn: el.kpiSetsGoalSave,
+      cancelBtn: el.kpiSetsGoalCancel,
+      metaEl: el.kpiSetsMeta,
+      getValue: () => state.hourlySetTarget || DEFAULT_HOURLY_SET_TARGET,
+      min: 1,
+      max: 48,
+      integerOnly: true,
+      invalidMsg: 'Enter 1–48 sets',
+      onSave: (val) => {
+        state.hourlySetTarget = val;
+        saveHourlySetTarget();
+        renderRecentList();
+        if (el.historyPrintModal && !el.historyPrintModal.hidden && state.historyTab === 'exercise') {
+          renderHistoryPrintView();
         }
-        state.fiberGoalG = roundFiber(parsed);
+      },
+    });
+
+    bindInlineKpiTargetEditor({
+      editBtn: el.kpiFiberEditBtn,
+      targetBtn: el.kpiFiberTarget,
+      inlineWrap: el.kpiFiberInlineWrap,
+      inputEl: el.kpiFiberGoalInput,
+      saveBtn: el.kpiFiberGoalSave,
+      cancelBtn: el.kpiFiberGoalCancel,
+      metaEl: el.kpiFiberMeta,
+      getValue: () => state.fiberGoalG || DEFAULT_FIBER_GOAL_G,
+      min: 5,
+      max: 150,
+      integerOnly: false,
+      invalidMsg: 'Enter 5–150 g',
+      onSave: (val) => {
+        state.fiberGoalG = val;
         saveFiberGoal();
         if (el.fiberGoalInput) el.fiberGoalInput.value = String(state.fiberGoalG);
-        closeKpiFiberEditor();
         renderFiberSection();
         renderChart({ preserveScroll: true });
-      };
-
-      el.kpiFiberEditBtn.addEventListener('click', openKpiFiberEditor);
-      if (el.kpiFiberTarget) {
-        el.kpiFiberTarget.addEventListener('click', openKpiFiberEditor);
-      }
-      if (el.kpiFiberGoalSave) {
-        el.kpiFiberGoalSave.addEventListener('click', saveKpiFiberGoal);
-      }
-      if (el.kpiFiberGoalCancel) {
-        el.kpiFiberGoalCancel.addEventListener('click', closeKpiFiberEditor);
-      }
-      if (el.kpiFiberGoalInput) {
-        el.kpiFiberGoalInput.addEventListener('input', () => {
-          if (el.kpiFiberGoalInput.classList.contains('is-invalid')) {
-            el.kpiFiberGoalInput.classList.remove('is-invalid');
-            renderSummary();
-          }
-        });
-        el.kpiFiberGoalInput.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            saveKpiFiberGoal();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            closeKpiFiberEditor();
-          }
-        });
-      }
-    }
+        if (el.historyPrintModal && !el.historyPrintModal.hidden && state.historyTab === 'fiber') {
+          renderHistoryPrintView();
+        }
+      },
+    });
 
     el.logModeBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         setLogMode(btn.dataset.logMode || 'reading');
       });
     });
+
+    if (el.quickAddSetBtn) {
+      el.quickAddSetBtn.addEventListener('click', handleQuickAddSet);
+    }
 
     el.setNowBtn.addEventListener('click', setTimestampToNow);
     const onTimestampEdit = () => {
@@ -1564,78 +1698,57 @@
       renderRecentList();
     });
 
-    if (el.printFastingBtn) {
-      el.printFastingBtn.addEventListener('click', openFastingPrintModal);
-    }
-    if (el.closeFastingPrintBtn) {
-      el.closeFastingPrintBtn.addEventListener('click', closeFastingPrintModal);
-    }
-    if (el.fastingPrintActionBtn) {
-      el.fastingPrintActionBtn.addEventListener('click', () => {
-        if (typeof window.print === 'function') {
-          window.print();
-        }
+    el.historySubtabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTab = btn.dataset.historyTab || 'all';
+        if (!VALID_HISTORY_TABS.includes(nextTab)) return;
+        state.historyTab = nextTab;
+        state.inlineEditEntryId = null;
+        state.inlineEditDraft = null;
+        state.pendingDeleteId = null;
+        saveHistoryTab();
+        syncHistoryTabsUI();
+        renderRecentList();
       });
-    }
-    if (el.fastingSortAscBtn) {
-      el.fastingSortAscBtn.addEventListener('click', () => {
-        state.fastingPrintSort = 'asc';
-        renderFastingPrintView();
-      });
-    }
-    if (el.fastingSortDescBtn) {
-      el.fastingSortDescBtn.addEventListener('click', () => {
-        state.fastingPrintSort = 'desc';
-        renderFastingPrintView();
-      });
-    }
-    if (el.fastingPrintModal) {
-      el.fastingPrintModal.addEventListener('click', (e) => {
-        if (e.target === el.fastingPrintModal) {
-          closeFastingPrintModal();
-        }
-      });
-    }
+    });
 
-    if (el.printFiberBtn) {
-      el.printFiberBtn.addEventListener('click', openFiberPrintModal);
+    if (el.historyPrintBtn) {
+      el.historyPrintBtn.addEventListener('click', openHistoryPrintModal);
     }
-    if (el.closeFiberPrintBtn) {
-      el.closeFiberPrintBtn.addEventListener('click', closeFiberPrintModal);
+    if (el.closePrintBtn) {
+      el.closePrintBtn.addEventListener('click', closeHistoryPrintModal);
     }
-    if (el.fiberPrintActionBtn) {
-      el.fiberPrintActionBtn.addEventListener('click', () => {
+    if (el.printActionBtn) {
+      el.printActionBtn.addEventListener('click', () => {
         if (typeof window.print === 'function') {
           window.print();
         }
       });
     }
-    if (el.fiberSortAscBtn) {
-      el.fiberSortAscBtn.addEventListener('click', () => {
-        state.fiberPrintSort = 'asc';
-        renderFiberPrintView();
+    if (el.printSortAscBtn) {
+      el.printSortAscBtn.addEventListener('click', () => {
+        state.printSort = 'asc';
+        renderHistoryPrintView();
       });
     }
-    if (el.fiberSortDescBtn) {
-      el.fiberSortDescBtn.addEventListener('click', () => {
-        state.fiberPrintSort = 'desc';
-        renderFiberPrintView();
+    if (el.printSortDescBtn) {
+      el.printSortDescBtn.addEventListener('click', () => {
+        state.printSort = 'desc';
+        renderHistoryPrintView();
       });
     }
-    if (el.fiberPrintModal) {
-      el.fiberPrintModal.addEventListener('click', (e) => {
-        if (e.target === el.fiberPrintModal) {
-          closeFiberPrintModal();
+    if (el.historyPrintModal) {
+      el.historyPrintModal.addEventListener('click', (e) => {
+        if (e.target === el.historyPrintModal) {
+          closeHistoryPrintModal();
         }
       });
     }
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (el.fastingPrintModal && !el.fastingPrintModal.hidden) {
-          closeFastingPrintModal();
-        } else if (el.fiberPrintModal && !el.fiberPrintModal.hidden) {
-          closeFiberPrintModal();
+        if (el.historyPrintModal && !el.historyPrintModal.hidden) {
+          closeHistoryPrintModal();
         }
       }
     });
@@ -2859,6 +2972,41 @@
     };
   }
 
+  function handleQuickAddSet() {
+    const nowTs = Date.now();
+    state.undoSnapshot = [...state.entries];
+    const setEntry = {
+      id: `gt-set-${nowTs}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: nowTs,
+      type: 'hourly_set',
+      category: 'hourly_set',
+      glucoseMgDl: null,
+      context: 'Hourly Set',
+      contextDetails: null,
+      factors: {
+        exercise: {
+          type: 'Hourly Movement',
+          intensity: 'Moderate',
+          durationMin: 5,
+          note: 'Hourly movement set',
+          category: 'hourly_set',
+          occurredAt: nowTs,
+        },
+      },
+      states: [],
+    };
+    state.entries.unshift(setEntry);
+    saveEntries();
+    renderAll();
+
+    const todayKey = getLocalDayKey(nowTs);
+    const todaySetsCount = state.entries.filter(
+      (entry) => getLocalDayKey(entry.timestamp) === todayKey && isHourlySetEntry(entry),
+    ).length;
+    const target = state.hourlySetTarget || DEFAULT_HOURLY_SET_TARGET;
+    showToast(`+1 Set logged (${todaySetsCount}/${target})`, true);
+  }
+
   function handleFormSubmit(e) {
     e.preventDefault();
     showFormError('');
@@ -3697,27 +3845,13 @@
     const { mode: targetMode, range: activeRange } = getActiveChartTargetMode();
     const isSingleRange = targetMode === 'fasting' || targetMode === 'daytime';
 
-    if (el.kpiTirLabel) {
-      el.kpiTirLabel.textContent = isSingleRange
-        ? `In Range (${activeRange.label})`
-        : 'In Range';
-    }
-
     if (targetMode === 'none') {
       el.kpiAvgVal.textContent = '—';
       el.kpiAvgMeta.textContent = 'Glucose hidden';
-      el.kpiTirVal.textContent = '—';
-      el.kpiTirMeta.textContent = 'Enable Daytime or Fasting';
     } else if (glucoseEntries.length > 0) {
       const avg = Math.round(
         glucoseEntries.reduce((acc, e) => acc + e.glucoseMgDl, 0) / glucoseEntries.length,
       );
-      const inRangeCount = glucoseEntries.filter((e) => {
-        const range = getTargetRangeForContext(e.context);
-        return e.glucoseMgDl >= range.low && e.glucoseMgDl <= range.high;
-      }).length;
-      const tirPct = Math.round((inRangeCount / glucoseEntries.length) * 100);
-
       el.kpiAvgVal.textContent = String(avg);
       el.kpiAvgMeta.textContent =
         targetMode === 'fasting' && state.chartContext === 'all'
@@ -3725,22 +3859,43 @@
           : targetMode === 'daytime' && state.chartContext === 'all'
             ? `${glucoseEntries.length} daytime`
             : `${glucoseEntries.length} readings`;
-      el.kpiTirVal.textContent = String(tirPct);
-      el.kpiTirMeta.textContent = isSingleRange
-        ? `${inRangeCount}/${glucoseEntries.length} in ${activeRange.label}`
-        : `${inRangeCount}/${glucoseEntries.length} in target`;
     } else {
       el.kpiAvgVal.textContent = '—';
       el.kpiAvgMeta.textContent = isSingleRange
         ? `Target ${activeRange.label}`
         : 'Context targets';
-      el.kpiTirVal.textContent = '—';
-      el.kpiTirMeta.textContent = isSingleRange
-        ? `0 in ${activeRange.label}`
-        : '0 readings in range';
     }
 
     const todayKey = getLocalDayKey(Date.now());
+
+    // Hourly Sets KPI
+    const todaySetsCount = state.entries.filter(
+      (entry) => getLocalDayKey(entry.timestamp) === todayKey && isHourlySetEntry(entry),
+    ).length;
+    const setTarget = state.hourlySetTarget || DEFAULT_HOURLY_SET_TARGET;
+    const setsPct = setTarget > 0 ? Math.min(100, Math.round((todaySetsCount / setTarget) * 100)) : 0;
+    const setsDiff = setTarget - todaySetsCount;
+
+    if (el.kpiSetsValue) el.kpiSetsValue.textContent = String(todaySetsCount);
+    if (el.kpiSetsTarget) el.kpiSetsTarget.textContent = String(setTarget);
+    if (el.kpiSetsFill) {
+      el.kpiSetsFill.style.width = `${setsPct}%`;
+      el.kpiSetsFill.classList.toggle('is-goal-met', todaySetsCount >= setTarget);
+    }
+    if (el.kpiSetsMeta && !el.kpiSetsGoalInput?.classList.contains('is-invalid')) {
+      el.kpiSetsMeta.className = 'summary-sub';
+      el.kpiSetsMeta.textContent =
+        setsDiff > 0
+          ? `${setsDiff} left today`
+          : setsDiff === 0
+            ? 'Goal reached'
+            : `+${-setsDiff} over goal`;
+    }
+    if (el.kpiSetsGoalInput && (!el.kpiSetsInlineWrap || el.kpiSetsInlineWrap.hidden)) {
+      el.kpiSetsGoalInput.value = String(setTarget);
+    }
+
+    // Today's Fiber KPI
     const todayFiberTotal = roundFiber(
       getUnifiedFiberItems()
         .filter((item) => getLocalDayKey(item.timestamp) === todayKey)
@@ -5166,7 +5321,7 @@
       })
       .join('');
 
-    const exTypeOptions = ['Cardio', 'Strength', 'Flexibility', 'Other']
+    const exTypeOptions = ['Cardio', 'Strength', 'Hourly Movement', 'Flexibility', 'Other']
       .map((t) => `<option value="${t}"${draft.exerciseType === t ? ' selected' : ''}>${t}</option>`)
       .join('');
     const exIntOptions = ['Low', 'Moderate', 'High']
@@ -5212,7 +5367,7 @@
               ${draft.hasMeal && draft.mealKind === 'bedtimeSnack' ? `
                 <input type="time" class="text-input text-input-sm mono-input" style="width:116px;" value="${escapeHtml(draft.snackTimeStr)}" data-inline-field="snackTimeStr" aria-label="Snack time" />
               ` : ''}
-              ${draft.hasMeal ? `<button type="button" class="btn btn-secondary btn-xs" data-inline-action="add-meal-row">+ Add item</button>` : ''}
+              ${draft.hasMeal ? `<button type="button" class="btn btn-secondary btn-xs" data-inline-action="add-meal-row">+ Food</button>` : ''}
             </div>
             ${draft.hasMeal ? `<div class="inline-edit-meal-rows">${mealRowsHtml}</div>` : ''}
           </div>
@@ -5274,38 +5429,172 @@
           ${draft.error ? `<div class="inline-edit-error" role="alert">${escapeHtml(draft.error)}</div>` : ''}
 
           <div class="inline-edit-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-action="cancel-inline-edit" data-id="${escapeHtml(entry.id)}">Cancel</button>
-            <button type="button" class="btn btn-primary btn-sm" data-action="save-inline-edit" data-id="${escapeHtml(entry.id)}">Save Changes</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-xs-icon" data-action="cancel-inline-edit" data-id="${escapeHtml(entry.id)}" aria-label="Cancel editing" title="Cancel">&#10005;</button>
+            <button type="button" class="btn btn-primary btn-xs btn-xs-icon" data-action="save-inline-edit" data-id="${escapeHtml(entry.id)}" aria-label="Save changes" title="Save">&#10003;</button>
           </div>
         </div>
       </article>
     `;
   }
 
+  function getHistoryTabLabel(tabKey) {
+    if (tabKey === 'glucose') return 'Blood Sugar';
+    if (tabKey === 'fiber') return 'Fiber';
+    if (tabKey === 'exercise') return 'Exercise';
+    return 'All';
+  }
+
+  function syncHistoryTabsUI() {
+    el.historySubtabBtns.forEach((btn) => {
+      const isSelected = (btn.dataset.historyTab || 'all') === state.historyTab;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-selected', String(isSelected));
+    });
+    if (el.historyPrintBtn) {
+      const label = getHistoryTabLabel(state.historyTab);
+      el.historyPrintBtn.setAttribute('aria-label', `Print ${label} history`);
+    }
+  }
+
+  function getEntryTotalFiber(entry) {
+    const f = entry?.factors || {};
+    let total = 0;
+    ['food', 'bedtimeSnack'].forEach((key) => {
+      const factor = f[key];
+      if (!factor) return;
+      if (typeof factor.fiberG === 'number' && Number.isFinite(factor.fiberG) && factor.fiberG > 0) {
+        total += factor.fiberG;
+      } else if (Array.isArray(factor.items)) {
+        factor.items.forEach((it) => {
+          if (typeof it?.fiberG === 'number' && Number.isFinite(it.fiberG) && it.fiberG > 0) {
+            total += it.fiberG;
+          }
+        });
+      }
+    });
+    return roundFiber(total);
+  }
+
+  function getEntryExerciseColorKind(entry) {
+    if (isHourlySetEntry(entry)) return 'hourly';
+    const ex = entry?.factors?.exercise;
+    if (!ex) return null;
+    const exType = normalizeExerciseType(ex.type);
+    if (exType === 'Hourly Movement') return 'hourly';
+    if (exType === 'Strength') return 'strength';
+    return 'cardio';
+  }
+
+  function getDailyExerciseSummaryList() {
+    const byDay = new Map();
+    const target = state.hourlySetTarget || DEFAULT_HOURLY_SET_TARGET;
+
+    state.entries.forEach((entry) => {
+      const isSet = isHourlySetEntry(entry);
+      const hasEx = Boolean(entry.factors?.exercise);
+      if (!isSet && !hasEx) return;
+      const exTs = isSet
+        ? entry.timestamp
+        : (getFactorOccurredAt(entry, 'exercise') ?? entry.timestamp);
+      const dayKey = getLocalDayKey(exTs);
+      const rec = byDay.get(dayKey) || { dayKey, setsCount: 0, workoutCount: 0, workoutMin: 0 };
+      if (isSet) {
+        rec.setsCount += 1;
+      } else if (hasEx) {
+        rec.workoutCount += 1;
+        rec.workoutMin += Math.round(Number(entry.factors.exercise.durationMin) || 0);
+      }
+      byDay.set(dayKey, rec);
+    });
+
+    return Array.from(byDay.values()).map((rec) => ({
+      ...rec,
+      target,
+      metGoal: rec.setsCount >= target,
+    }));
+  }
+
+  function formatExerciseDailySummaryLine(rec) {
+    const dateStr = formatPrintDate(new Date(`${rec.dayKey}T12:00:00`).getTime());
+    const setsPart = `${rec.setsCount} / ${rec.target} sets`;
+    const workoutPart =
+      rec.workoutCount > 0
+        ? ` · ${rec.workoutCount} workout${rec.workoutCount === 1 ? '' : 's'}${rec.workoutMin > 0 ? ` (${rec.workoutMin}m)` : ''}`
+        : '';
+    return { dateStr, text: `${dateStr} — ${setsPart}${workoutPart}`, metGoal: rec.metGoal };
+  }
+
   // --- Recent Log List (History) ---
   function renderRecentList() {
+    syncHistoryTabsUI();
+    const tab = state.historyTab || 'all';
     const q = state.searchQuery;
+
+    if (el.historyExerciseSummary) {
+      if (tab === 'exercise') {
+        const dailySummaries = getDailyExerciseSummaryList().sort((a, b) =>
+          b.dayKey.localeCompare(a.dayKey),
+        );
+        if (dailySummaries.length > 0) {
+          el.historyExerciseSummary.hidden = false;
+          el.historyExerciseSummary.innerHTML = `
+            <div class="history-exercise-summary-title">Daily Hourly Sets Summary</div>
+            ${dailySummaries
+              .map((rec) => {
+                const info = formatExerciseDailySummaryLine(rec);
+                const statusHtml = info.metGoal
+                  ? '<span class="print-goal-status is-met" aria-label="Met goal">&#10003;</span>'
+                  : '<span class="print-goal-status is-missed" aria-label="Missed goal">&#10005;</span>';
+                return `
+                  <div class="history-ex-summary-row tabular">
+                    <span class="history-ex-summary-line">${escapeHtml(info.text)} ${statusHtml}</span>
+                  </div>
+                `;
+              })
+              .join('')}
+          `;
+        } else {
+          el.historyExerciseSummary.hidden = true;
+          el.historyExerciseSummary.innerHTML = '';
+        }
+      } else {
+        el.historyExerciseSummary.hidden = true;
+        el.historyExerciseSummary.innerHTML = '';
+      }
+    }
+
     const sorted = [...state.entries].sort((a, b) => b.timestamp - a.timestamp);
-    const filtered = sorted.filter((entry) => {
+    const tabFiltered = sorted.filter((entry) => {
+      if (tab === 'glucose') return typeof entry.glucoseMgDl === 'number';
+      if (tab === 'fiber') return getEntryTotalFiber(entry) > 0;
+      if (tab === 'exercise') return isHourlySetEntry(entry) || Boolean(entry.factors?.exercise);
+      return true;
+    });
+
+    const filtered = tabFiltered.filter((entry) => {
       if (!q) return true;
       const gStr = entry.glucoseMgDl !== null && entry.glucoseMgDl !== undefined ? String(entry.glucoseMgDl) : '';
       const ctx = formatContextDisplay(entry).toLowerCase();
-      const factorsStr = formatFactorParts(entry.factors).join(' ').toLowerCase();
+      const factorsStr = formatFactorParts(entry.factors, entry.timestamp, entry).join(' ').toLowerCase();
       const statesStr = getEntryStates(entry).join(' ').toLowerCase();
       const dateStr = new Date(entry.timestamp).toLocaleString().toLowerCase();
       return gStr.includes(q) || ctx.includes(q) || factorsStr.includes(q) || statesStr.includes(q) || dateStr.includes(q);
     });
 
-    el.recentCountLabel.textContent = `${filtered.length} of ${state.entries.length} stored entries`;
+    const tabName = getHistoryTabLabel(tab);
+    el.recentCountLabel.textContent =
+      tab === 'all'
+        ? `${filtered.length} of ${state.entries.length} stored entries`
+        : `${filtered.length} ${tabName.toLowerCase()} ${filtered.length === 1 ? 'entry' : 'entries'}`;
 
     if (filtered.length === 0) {
-      el.recentLogList.innerHTML = `
-        <div class="log-empty">
-          ${state.entries.length === 0
-            ? 'No entries recorded yet. Use Quick Log above or Load Sample Week below.'
-            : 'No entries match your search filter.'}
-        </div>
-      `;
+      const emptyMsg =
+        state.entries.length === 0
+          ? 'No entries recorded yet. Use Quick Log above or Load Sample Week below.'
+          : q
+            ? 'No entries match your search filter.'
+            : `No ${tabName.toLowerCase()} entries recorded yet.`;
+      el.recentLogList.innerHTML = `<div class="log-empty">${emptyMsg}</div>`;
       return;
     }
 
@@ -5316,6 +5605,7 @@
         }
 
         const normCtx = normalizeContextName(entry.context);
+        const isHourly = isHourlySetEntry(entry);
         const isStandaloneMealEntry = normCtx === 'Meal' && typeof entry.glucoseMgDl !== 'number';
         const isStandaloneSnackEntry = normCtx === 'Bedtime Snack' && typeof entry.glucoseMgDl !== 'number';
         const isStandaloneActivityEntry = normCtx === 'Activity / Meds' && typeof entry.glucoseMgDl !== 'number';
@@ -5331,6 +5621,19 @@
           minute: '2-digit',
         });
 
+        const exKind = getEntryExerciseColorKind(entry);
+        const exRowClass = exKind ? ` log-ex-${exKind}` : '';
+        const exBadgeHtml = isHourly
+          ? '<span class="ex-type-badge is-hourly">Hourly Set</span>'
+          : entry.factors?.exercise
+            ? (() => {
+                const exType = normalizeExerciseType(entry.factors.exercise.type);
+                const cls = exType === 'Strength' ? 'is-strength' : 'is-cardio';
+                return `<span class="ex-type-badge ${cls}">${escapeHtml(exType)}</span>`;
+              })()
+            : '';
+
+        const entryFiber = getEntryTotalFiber(entry);
         const topValueHtml =
           typeof entry.glucoseMgDl === 'number'
             ? (() => {
@@ -5341,23 +5644,45 @@
                   <span class="log-range-hint tabular">(${st.range.label})</span>
                 `;
               })()
-            : isStandaloneMealEntry
-              ? `<span class="log-factor-only log-meal-label">Meal</span>`
-              : isStandaloneSnackEntry
-                ? `<span class="log-factor-only log-snack-label">Bedtime Snack</span>`
-                : isStandaloneActivityEntry
-                  ? `<span class="log-factor-only log-activity-label">Activity / Meds</span>`
-                  : `<span class="log-factor-only">Factor Only</span>`;
+            : isHourly
+              ? exBadgeHtml
+              : isStandaloneMealEntry
+                ? `<span class="log-factor-only log-meal-label">Meal</span>`
+                : isStandaloneSnackEntry
+                  ? `<span class="log-factor-only log-snack-label">Bedtime Snack</span>`
+                  : isStandaloneActivityEntry
+                    ? `<span class="log-factor-only log-activity-label">Activity / Meds</span>`
+                    : `<span class="log-factor-only">Factor Only</span>`;
 
-        const contextLabel =
-          isStandaloneMealEntry || isStandaloneSnackEntry || isStandaloneActivityEntry
+        let contextLabel =
+          isHourly || isStandaloneMealEntry || isStandaloneSnackEntry || isStandaloneActivityEntry
             ? (entry.contextDetails?.summary || '')
             : formatContextDisplay(entry);
+        if (
+          tab === 'glucose' &&
+          isFastingEntry(entry) &&
+          !entry.contextDetails?.summary
+        ) {
+          const hrs = getFastingDurationHours(entry);
+          if (hrs !== null) {
+            contextLabel = `${contextLabel} (${hrs}h fasted)`;
+          }
+        }
         const contextPart = contextLabel
           ? `<span class="meta-sep">·</span><span class="log-meta-text">${escapeHtml(contextLabel)}</span>`
           : '';
 
-        const factorParts = formatFactorParts(entry.factors, entry.timestamp, entry);
+        const fiberBadgeHtml =
+          tab === 'fiber' && entryFiber > 0
+            ? `<span class="meta-sep">·</span><span class="log-fiber-highlight tabular">${entryFiber}g fiber</span>`
+            : '';
+
+        const inlineExBadge =
+          exBadgeHtml && (typeof entry.glucoseMgDl === 'number' || isStandaloneActivityEntry)
+            ? `<span class="meta-sep">·</span>${exBadgeHtml}`
+            : '';
+
+        const factorParts = isHourly ? [] : formatFactorParts(entry.factors, entry.timestamp, entry);
         const entryStates = getEntryStates(entry);
         if (entryStates.length > 0) {
           factorParts.push(`States: ${entryStates.join(', ')}`);
@@ -5372,28 +5697,30 @@
           ? `
               <div class="inline-delete-confirm">
                 <span class="inline-delete-prompt">Delete?</span>
-                <button type="button" class="btn btn-danger-outline btn-xs" data-action="confirm-delete" data-id="${escapeHtml(entry.id)}">
-                  Confirm
+                <button type="button" class="btn btn-danger-outline btn-xs btn-xs-icon" data-action="confirm-delete" data-id="${escapeHtml(entry.id)}" aria-label="Confirm delete" title="Confirm">
+                  &#10003;
                 </button>
-                <button type="button" class="btn btn-secondary btn-xs" data-action="cancel-delete" data-id="${escapeHtml(entry.id)}">
-                  Cancel
+                <button type="button" class="btn btn-secondary btn-xs btn-xs-icon" data-action="cancel-delete" data-id="${escapeHtml(entry.id)}" aria-label="Cancel delete" title="Cancel">
+                  &#10005;
                 </button>
               </div>
             `
           : `
-              <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(entry.id)}">
-                Edit
+              <button type="button" class="btn btn-secondary btn-xs btn-xs-icon" data-action="edit" data-id="${escapeHtml(entry.id)}" aria-label="Edit entry" title="Edit">
+                ${ICON_EDIT_SVG}
               </button>
-              <button type="button" class="btn btn-danger-outline btn-sm" data-action="delete" data-id="${escapeHtml(entry.id)}">
-                Delete
+              <button type="button" class="btn btn-danger-outline btn-xs btn-xs-icon" data-action="delete" data-id="${escapeHtml(entry.id)}" aria-label="Delete entry" title="Delete">
+                ${ICON_DELETE_SVG}
               </button>
             `;
 
         return `
-          <article class="log-item" data-entry-id="${escapeHtml(entry.id)}">
+          <article class="log-item${exRowClass}" data-entry-id="${escapeHtml(entry.id)}">
             <div class="log-item-main">
               <div class="log-item-top">
                 ${topValueHtml}
+                ${inlineExBadge}
+                ${fiberBadgeHtml}
                 ${contextPart}
                 <span class="meta-sep">·</span>
                 <span class="log-meta-text tabular">${timeStr}</span>
@@ -5452,135 +5779,229 @@
     });
   }
 
-  function renderFastingPrintView() {
-    if (!el.fastingPrintList || !el.fastingPrintMeta) return;
-    const fastingChrono = state.entries
-      .filter((e) => typeof e.glucoseMgDl === 'number' && isFastingEntry(e))
-      .sort((a, b) => a.timestamp - b.timestamp);
+  function renderHistoryPrintView() {
+    if (!el.historyPrintTitle || !el.historyPrintMeta || !el.historyPrintBody) return;
+    const tab = state.historyTab || 'all';
+    const isDesc = state.printSort === 'desc';
 
-    const isDesc = state.fastingPrintSort === 'desc';
-    if (el.fastingSortAscBtn) {
-      el.fastingSortAscBtn.classList.toggle('is-selected', !isDesc);
-      el.fastingSortAscBtn.setAttribute('aria-pressed', String(!isDesc));
+    if (el.printSortAscBtn) {
+      el.printSortAscBtn.classList.toggle('is-selected', !isDesc);
+      el.printSortAscBtn.setAttribute('aria-pressed', String(!isDesc));
     }
-    if (el.fastingSortDescBtn) {
-      el.fastingSortDescBtn.classList.toggle('is-selected', isDesc);
-      el.fastingSortDescBtn.setAttribute('aria-pressed', String(isDesc));
+    if (el.printSortDescBtn) {
+      el.printSortDescBtn.classList.toggle('is-selected', isDesc);
+      el.printSortDescBtn.setAttribute('aria-pressed', String(isDesc));
     }
 
-    if (fastingChrono.length === 0) {
-      el.fastingPrintMeta.textContent = 'No fasting readings recorded yet.';
-      el.fastingPrintList.innerHTML =
-        '<li class="print-fasting-empty">Log readings with the Fasting context to print or save a PDF summary.</li>';
-      if (el.fastingPrintActionBtn) el.fastingPrintActionBtn.disabled = true;
+    if (tab === 'fiber') {
+      el.historyPrintTitle.textContent = 'GlycoTrace — Daily Fiber History';
+      const totalsMap = getDailyFiberTotalsMap();
+      const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
+      const daysChrono = Array.from(totalsMap.entries())
+        .map(([dayKey, rec]) => ({ dayKey, total: roundFiber(rec.total) }))
+        .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+
+      if (daysChrono.length === 0) {
+        el.historyPrintMeta.textContent = 'No fiber items logged yet.';
+        el.historyPrintBody.innerHTML =
+          '<ul class="print-fiber-list"><li class="print-fasting-empty">Log meals or fiber items to print or save a daily fiber summary.</li></ul>';
+        if (el.printActionBtn) el.printActionBtn.disabled = true;
+        return;
+      }
+
+      if (el.printActionBtn) el.printActionBtn.disabled = false;
+      const firstDate = formatPrintDate(new Date(`${daysChrono[0].dayKey}T12:00:00`).getTime());
+      const lastDate = formatPrintDate(
+        new Date(`${daysChrono[daysChrono.length - 1].dayKey}T12:00:00`).getTime(),
+      );
+      const dateRange = firstDate === lastDate ? firstDate : `${firstDate} – ${lastDate}`;
+      const hitCount = daysChrono.filter((d) => d.total >= goal).length;
+      const missedCount = daysChrono.length - hitCount;
+      const dayLabel = `${daysChrono.length} day${daysChrono.length === 1 ? '' : 's'}`;
+      el.historyPrintMeta.textContent = `${dateRange} · ${dayLabel} · ${hitCount} hit, ${missedCount} missed (Goal: ${goal}g)`;
+
+      const ordered = isDesc ? [...daysChrono].reverse() : daysChrono;
+      el.historyPrintBody.innerHTML = `<ul class="print-fiber-list">${ordered
+        .map(({ dayKey, total }) => {
+          const dateStr = formatPrintDate(new Date(`${dayKey}T12:00:00`).getTime());
+          const metGoal = total >= goal;
+          const statusHtml = metGoal
+            ? '<span class="print-fiber-status is-met" aria-label="Met goal">&#10003;</span>'
+            : '<span class="print-fiber-status is-missed" aria-label="Missed goal">&#10005;</span>';
+          return `<li class="print-fiber-item tabular">${escapeHtml(dateStr)} &mdash; <strong>${total.toFixed(1)}g</strong> / ${goal}g ${statusHtml}</li>`;
+        })
+        .join('')}</ul>`;
       return;
     }
 
-    if (el.fastingPrintActionBtn) el.fastingPrintActionBtn.disabled = false;
+    if (tab === 'glucose') {
+      el.historyPrintTitle.textContent = 'GlycoTrace — Blood Sugar History';
+      const readingsChrono = state.entries
+        .filter((e) => typeof e.glucoseMgDl === 'number')
+        .sort((a, b) => a.timestamp - b.timestamp);
 
-    const firstDate = formatPrintDate(fastingChrono[0].timestamp);
-    const lastDate = formatPrintDate(fastingChrono[fastingChrono.length - 1].timestamp);
+      if (readingsChrono.length === 0) {
+        el.historyPrintMeta.textContent = 'No blood sugar readings recorded yet.';
+        el.historyPrintBody.innerHTML =
+          '<ul class="print-fasting-list"><li class="print-fasting-empty">Log blood sugar readings to print or save a PDF summary.</li></ul>';
+        if (el.printActionBtn) el.printActionBtn.disabled = true;
+        return;
+      }
+
+      if (el.printActionBtn) el.printActionBtn.disabled = false;
+      const firstDate = formatPrintDate(readingsChrono[0].timestamp);
+      const lastDate = formatPrintDate(readingsChrono[readingsChrono.length - 1].timestamp);
+      const dateRange = firstDate === lastDate ? firstDate : `${firstDate} – ${lastDate}`;
+      const avg = Math.round(
+        readingsChrono.reduce((sum, e) => sum + e.glucoseMgDl, 0) / readingsChrono.length,
+      );
+      const countLabel = `${readingsChrono.length} reading${readingsChrono.length === 1 ? '' : 's'}`;
+      el.historyPrintMeta.textContent = `${dateRange} · ${countLabel} · Avg: ${avg} mg/dL`;
+
+      const ordered = isDesc ? [...readingsChrono].reverse() : readingsChrono;
+      el.historyPrintBody.innerHTML = `<ul class="print-fasting-list">${ordered
+        .map((entry) => {
+          const dateStr = formatPrintDate(entry.timestamp);
+          const timeStr = formatShortTime(entry.timestamp);
+          const normCtx = normalizeContextName(entry.context);
+          const hrs = normCtx === 'Fasting' ? getFastingDurationHours(entry) : null;
+          const ctxTxt = normCtx
+            ? normCtx === 'Fasting' && hrs !== null
+              ? ` · Fasting (${hrs}h)`
+              : ` · ${normCtx}`
+            : '';
+          return `<li class="print-fasting-item tabular">${escapeHtml(dateStr)} ${escapeHtml(timeStr)} &mdash; <strong>${entry.glucoseMgDl} mg/dL</strong><span class="print-fasting-dur">${escapeHtml(ctxTxt)}</span></li>`;
+        })
+        .join('')}</ul>`;
+      return;
+    }
+
+    if (tab === 'exercise') {
+      el.historyPrintTitle.textContent = 'GlycoTrace — Exercise & Hourly Sets';
+      const exChrono = state.entries
+        .filter((e) => isHourlySetEntry(e) || Boolean(e.factors?.exercise))
+        .sort((a, b) => a.timestamp - b.timestamp);
+
+      if (exChrono.length === 0) {
+        el.historyPrintMeta.textContent = 'No exercise or hourly sets logged yet.';
+        el.historyPrintBody.innerHTML =
+          '<ul class="print-list"><li class="print-fasting-empty">Log workouts or tap +1 Set to print or save an exercise summary.</li></ul>';
+        if (el.printActionBtn) el.printActionBtn.disabled = true;
+        return;
+      }
+
+      if (el.printActionBtn) el.printActionBtn.disabled = false;
+      const dailyList = getDailyExerciseSummaryList().sort((a, b) =>
+        isDesc ? b.dayKey.localeCompare(a.dayKey) : a.dayKey.localeCompare(b.dayKey),
+      );
+      const totalSets = dailyList.reduce((sum, d) => sum + d.setsCount, 0);
+      const totalWorkouts = dailyList.reduce((sum, d) => sum + d.workoutCount, 0);
+      const hitDays = dailyList.filter((d) => d.metGoal).length;
+      const target = state.hourlySetTarget || DEFAULT_HOURLY_SET_TARGET;
+      el.historyPrintMeta.textContent = `${dailyList.length} day${dailyList.length === 1 ? '' : 's'} · ${totalSets} hourly sets (${hitDays} hit ${target}-set goal) · ${totalWorkouts} workout${totalWorkouts === 1 ? '' : 's'}`;
+
+      const dailyHtml = `
+        <div class="print-section-subhead">Daily Hourly Set Goal Completion</div>
+        <ul class="print-list is-two-col">
+          ${dailyList
+            .map((rec) => {
+              const info = formatExerciseDailySummaryLine(rec);
+              const statusHtml = info.metGoal
+                ? '<span class="print-goal-status is-met" aria-label="Met goal">&#10003;</span>'
+                : '<span class="print-goal-status is-missed" aria-label="Missed goal">&#10005;</span>';
+              return `<li class="print-row-item tabular">${escapeHtml(info.text)} ${statusHtml}</li>`;
+            })
+            .join('')}
+        </ul>
+      `;
+
+      const orderedEx = isDesc ? [...exChrono].reverse() : exChrono;
+      const itemsHtml = `
+        <div class="print-section-subhead">Logged Activity &amp; Sets</div>
+        <ul class="print-list">
+          ${orderedEx
+            .map((entry) => {
+              const isSet = isHourlySetEntry(entry);
+              const exTs = isSet
+                ? entry.timestamp
+                : (getFactorOccurredAt(entry, 'exercise') ?? entry.timestamp);
+              const dateStr = formatPrintDate(exTs);
+              const timeStr = formatShortTime(exTs);
+              if (isSet) {
+                return `<li class="print-row-item tabular">${escapeHtml(dateStr)} ${escapeHtml(timeStr)} &mdash; <span class="ex-type-badge is-hourly">Hourly Set</span></li>`;
+              }
+              const ex = entry.factors.exercise;
+              const exType = normalizeExerciseType(ex.type);
+              const badgeCls = exType === 'Strength' ? 'is-strength' : 'is-cardio';
+              const exInt = normalizeExerciseIntensity(ex.intensity);
+              const noteTxt = ex.note ? ` — ${ex.note}` : '';
+              return `<li class="print-row-item tabular">${escapeHtml(dateStr)} ${escapeHtml(timeStr)} &mdash; <span class="ex-type-badge ${badgeCls}">${escapeHtml(exType)}</span> ${escapeHtml(exInt)} · ${ex.durationMin}m${escapeHtml(noteTxt)}</li>`;
+            })
+            .join('')}
+        </ul>
+      `;
+
+      el.historyPrintBody.innerHTML = dailyHtml + itemsHtml;
+      return;
+    }
+
+    // Default: 'all'
+    el.historyPrintTitle.textContent = 'GlycoTrace — Full History';
+    const allChrono = [...state.entries].sort((a, b) => a.timestamp - b.timestamp);
+    if (allChrono.length === 0) {
+      el.historyPrintMeta.textContent = 'No entries recorded yet.';
+      el.historyPrintBody.innerHTML =
+        '<ul class="print-list"><li class="print-fasting-empty">Log entries to print or save a PDF summary.</li></ul>';
+      if (el.printActionBtn) el.printActionBtn.disabled = true;
+      return;
+    }
+
+    if (el.printActionBtn) el.printActionBtn.disabled = false;
+    const firstDate = formatPrintDate(allChrono[0].timestamp);
+    const lastDate = formatPrintDate(allChrono[allChrono.length - 1].timestamp);
     const dateRange = firstDate === lastDate ? firstDate : `${firstDate} – ${lastDate}`;
-    const avg = Math.round(
-      fastingChrono.reduce((sum, e) => sum + e.glucoseMgDl, 0) / fastingChrono.length,
-    );
-    const countLabel = `${fastingChrono.length} reading${fastingChrono.length === 1 ? '' : 's'}`;
-    el.fastingPrintMeta.textContent = `${dateRange} · ${countLabel} · Avg: ${avg} mg/dL`;
+    el.historyPrintMeta.textContent = `${dateRange} · ${allChrono.length} stored ${allChrono.length === 1 ? 'entry' : 'entries'}`;
 
-    const ordered = isDesc ? [...fastingChrono].reverse() : fastingChrono;
-    el.fastingPrintList.innerHTML = ordered
+    const orderedAll = isDesc ? [...allChrono].reverse() : allChrono;
+    el.historyPrintBody.innerHTML = `<ul class="print-list">${orderedAll
       .map((entry) => {
         const dateStr = formatPrintDate(entry.timestamp);
-        const hours = getFastingDurationHours(entry);
-        const durHtml =
-          hours !== null ? ` <span class="print-fasting-dur">(${hours}h)</span>` : '';
-        return `<li class="print-fasting-item tabular">${escapeHtml(dateStr)} &mdash; <strong>${entry.glucoseMgDl} mg/dL</strong>${durHtml}</li>`;
+        const timeStr = formatShortTime(entry.timestamp);
+        const headline =
+          typeof entry.glucoseMgDl === 'number'
+            ? `<strong>${entry.glucoseMgDl} mg/dL</strong>`
+            : isHourlySetEntry(entry)
+              ? '<strong>Hourly Set</strong>'
+              : `<strong>${escapeHtml(normalizeContextName(entry.context) || 'Entry')}</strong>`;
+        const ctx =
+          typeof entry.glucoseMgDl === 'number' && entry.context
+            ? ` (${formatContextDisplay(entry)})`
+            : '';
+        const parts = isHourlySetEntry(entry)
+          ? []
+          : formatFactorParts(entry.factors, entry.timestamp, entry);
+        const states = getEntryStates(entry);
+        if (states.length > 0) parts.push(`States: ${states.join(', ')}`);
+        const detailTxt = parts.length > 0 ? ` — ${parts.join(' · ')}` : '';
+        return `<li class="print-row-item tabular">${escapeHtml(dateStr)} ${escapeHtml(timeStr)} &mdash; ${headline}<span class="print-row-muted">${escapeHtml(ctx)}${escapeHtml(detailTxt)}</span></li>`;
       })
-      .join('');
+      .join('')}</ul>`;
   }
 
-  function openFastingPrintModal() {
-    if (!el.fastingPrintModal) return;
-    renderFastingPrintView();
-    el.fastingPrintModal.hidden = false;
-    if (el.closeFastingPrintBtn && typeof el.closeFastingPrintBtn.focus === 'function') {
-      el.closeFastingPrintBtn.focus();
-    }
-  }
-
-  function closeFastingPrintModal() {
-    if (!el.fastingPrintModal) return;
-    el.fastingPrintModal.hidden = true;
-    if (el.printFastingBtn && typeof el.printFastingBtn.focus === 'function') {
-      el.printFastingBtn.focus();
+  function openHistoryPrintModal() {
+    if (!el.historyPrintModal) return;
+    renderHistoryPrintView();
+    el.historyPrintModal.hidden = false;
+    if (el.closePrintBtn && typeof el.closePrintBtn.focus === 'function') {
+      el.closePrintBtn.focus();
     }
   }
 
-  function renderFiberPrintView() {
-    if (!el.fiberPrintList || !el.fiberPrintMeta) return;
-    const totalsMap = getDailyFiberTotalsMap();
-    const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
-    const daysChrono = Array.from(totalsMap.entries())
-      .map(([dayKey, rec]) => ({ dayKey, total: roundFiber(rec.total) }))
-      .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
-
-    const isDesc = state.fiberPrintSort === 'desc';
-    if (el.fiberSortAscBtn) {
-      el.fiberSortAscBtn.classList.toggle('is-selected', !isDesc);
-      el.fiberSortAscBtn.setAttribute('aria-pressed', String(!isDesc));
-    }
-    if (el.fiberSortDescBtn) {
-      el.fiberSortDescBtn.classList.toggle('is-selected', isDesc);
-      el.fiberSortDescBtn.setAttribute('aria-pressed', String(isDesc));
-    }
-
-    if (daysChrono.length === 0) {
-      el.fiberPrintMeta.textContent = 'No fiber items logged yet.';
-      el.fiberPrintList.innerHTML =
-        '<li class="print-fasting-empty">Log meals, bedtime snacks, or fiber items to print or save a daily fiber summary.</li>';
-      if (el.fiberPrintActionBtn) el.fiberPrintActionBtn.disabled = true;
-      return;
-    }
-
-    if (el.fiberPrintActionBtn) el.fiberPrintActionBtn.disabled = false;
-
-    const firstDate = formatPrintDate(new Date(`${daysChrono[0].dayKey}T12:00:00`).getTime());
-    const lastDate = formatPrintDate(
-      new Date(`${daysChrono[daysChrono.length - 1].dayKey}T12:00:00`).getTime(),
-    );
-    const dateRange = firstDate === lastDate ? firstDate : `${firstDate} – ${lastDate}`;
-    const hitCount = daysChrono.filter((d) => d.total >= goal).length;
-    const missedCount = daysChrono.length - hitCount;
-    const dayLabel = `${daysChrono.length} day${daysChrono.length === 1 ? '' : 's'}`;
-    el.fiberPrintMeta.textContent = `${dateRange} · ${dayLabel} · ${hitCount} hit, ${missedCount} missed (Goal: ${goal}g)`;
-
-    const ordered = isDesc ? [...daysChrono].reverse() : daysChrono;
-    el.fiberPrintList.innerHTML = ordered
-      .map(({ dayKey, total }) => {
-        const dateStr = formatPrintDate(new Date(`${dayKey}T12:00:00`).getTime());
-        const metGoal = total >= goal;
-        const statusHtml = metGoal
-          ? '<span class="print-fiber-status is-met" aria-label="Met goal">&#10003;</span>'
-          : '<span class="print-fiber-status is-missed" aria-label="Missed goal">&#10005;</span>';
-        return `<li class="print-fiber-item tabular">${escapeHtml(dateStr)} &mdash; <strong>${total.toFixed(1)}g</strong> / ${goal}g ${statusHtml}</li>`;
-      })
-      .join('');
-  }
-
-  function openFiberPrintModal() {
-    if (!el.fiberPrintModal) return;
-    renderFiberPrintView();
-    el.fiberPrintModal.hidden = false;
-    if (el.closeFiberPrintBtn && typeof el.closeFiberPrintBtn.focus === 'function') {
-      el.closeFiberPrintBtn.focus();
-    }
-  }
-
-  function closeFiberPrintModal() {
-    if (!el.fiberPrintModal) return;
-    el.fiberPrintModal.hidden = true;
-    if (el.printFiberBtn && typeof el.printFiberBtn.focus === 'function') {
-      el.printFiberBtn.focus();
+  function closeHistoryPrintModal() {
+    if (!el.historyPrintModal) return;
+    el.historyPrintModal.hidden = true;
+    if (el.historyPrintBtn && typeof el.historyPrintBtn.focus === 'function') {
+      el.historyPrintBtn.focus();
     }
   }
 
@@ -5870,11 +6291,11 @@
               <div class="fiber-item-right">
                 <span class="fiber-item-grams tabular">${item.fiberG} g</span>
                 <div class="fiber-item-actions">
-                  <button type="button" class="btn btn-secondary btn-sm" data-fiber-action="edit" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}"${idxAttr}>
-                    Edit
+                  <button type="button" class="btn btn-secondary btn-xs btn-xs-icon" data-fiber-action="edit" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}"${idxAttr} aria-label="Edit item" title="Edit">
+                    ${ICON_EDIT_SVG}
                   </button>
-                  <button type="button" class="btn btn-danger-outline btn-sm" data-fiber-action="delete" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}"${idxAttr}>
-                    Delete
+                  <button type="button" class="btn btn-danger-outline btn-xs btn-xs-icon" data-fiber-action="delete" data-source-type="${item.sourceType}" data-id="${escapeHtml(item.id)}"${idxAttr} aria-label="Delete item" title="Delete">
+                    ${ICON_DELETE_SVG}
                   </button>
                 </div>
               </div>
@@ -6030,6 +6451,8 @@
           },
         },
       },
+      { d: 1, h: 10, m: 30, g: null, ctx: 'Hourly Set', type: 'hourly_set', category: 'hourly_set', factors: { exercise: { type: 'Hourly Movement', intensity: 'Moderate', durationMin: 5, note: 'Hourly movement set', category: 'hourly_set' } } },
+      { d: 1, h: 11, m: 30, g: null, ctx: 'Hourly Set', type: 'hourly_set', category: 'hourly_set', factors: { exercise: { type: 'Hourly Movement', intensity: 'Moderate', durationMin: 5, note: 'Hourly movement set', category: 'hourly_set' } } },
 
       { d: 0, h: 7, m: 15, g: 92, ctx: 'Fasting', factors: {} },
       {
@@ -6052,6 +6475,8 @@
         },
       },
       { d: 0, h: 12, m: 45, g: 109, ctx: 'Medication', offsetMin: 60, factors: { otcMeds: { note: 'Daily allergy tablet (loratadine)' } } },
+      { d: 0, h: 10, m: 30, g: null, ctx: 'Hourly Set', type: 'hourly_set', category: 'hourly_set', factors: { exercise: { type: 'Hourly Movement', intensity: 'Moderate', durationMin: 5, note: 'Hourly movement set', category: 'hourly_set' } } },
+      { d: 0, h: 11, m: 30, g: null, ctx: 'Hourly Set', type: 'hourly_set', category: 'hourly_set', factors: { exercise: { type: 'Hourly Movement', intensity: 'Moderate', durationMin: 5, note: 'Hourly movement set', category: 'hourly_set' } } },
     ];
 
     templates.forEach((t, idx) => {
@@ -6106,6 +6531,8 @@
         entries.push({
           id: `sample-${idx}-${entryTs}`,
           timestamp: entryTs,
+          ...(t.type ? { type: t.type } : {}),
+          ...(t.category ? { category: t.category } : {}),
           glucoseMgDl: t.g,
           context: t.ctx,
           contextDetails,
@@ -6125,6 +6552,7 @@
       entries: state.entries,
       fiberEntries: state.fiberEntries,
       fiberDailyGoalG: state.fiberGoalG,
+      hourlySetTarget: state.hourlySetTarget,
       personalFiberDict: state.personalFiberDict,
     };
     downloadFile(
@@ -6179,6 +6607,16 @@
             state.fiberGoalG = roundFiber(g);
             if (el.fiberGoalInput) el.fiberGoalInput.value = String(state.fiberGoalG);
             saveFiberGoal();
+          }
+        }
+
+        // Restore daily hourly sets target if included
+        if (!Array.isArray(parsed) && typeof parsed?.hourlySetTarget === 'number') {
+          const t = Number(parsed.hourlySetTarget);
+          if (Number.isFinite(t) && t >= 1 && t <= 48) {
+            state.hourlySetTarget = Math.round(t);
+            if (el.kpiSetsGoalInput) el.kpiSetsGoalInput.value = String(state.hourlySetTarget);
+            saveHourlySetTarget();
           }
         }
 
