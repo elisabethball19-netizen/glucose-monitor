@@ -5559,15 +5559,10 @@
       .map(({ dayKey, total }) => {
         const dateStr = formatPrintDate(new Date(`${dayKey}T12:00:00`).getTime());
         const metGoal = total >= goal;
-        const badgeHtml = metGoal
-          ? '<span class="print-fiber-badge is-met">&#10003; Met goal</span>'
-          : `<span class="print-fiber-badge is-missed">&#10005; Missed goal (-${roundFiber(goal - total)}g)</span>`;
-        return `
-          <li class="print-fiber-item tabular">
-            <span class="print-fiber-main">${escapeHtml(dateStr)} &mdash; <strong>${total}g</strong> / ${goal}g</span>
-            ${badgeHtml}
-          </li>
-        `;
+        const statusHtml = metGoal
+          ? '<span class="print-fiber-status is-met" aria-label="Met goal">&#10003;</span>'
+          : '<span class="print-fiber-status is-missed" aria-label="Missed goal">&#10005;</span>';
+        return `<li class="print-fiber-item tabular">${escapeHtml(dateStr)} &mdash; <strong>${total.toFixed(1)}g</strong> / ${goal}g ${statusHtml}</li>`;
       })
       .join('');
   }

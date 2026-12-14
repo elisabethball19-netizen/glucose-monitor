@@ -21,7 +21,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
-    <link rel="stylesheet" href="./styles.css?v=31" />
+    <link rel="stylesheet" href="./styles.css?v=32" />
   </head>
   <body>
     <div id="offline-banner" class="offline-banner" hidden>
@@ -794,6 +794,16 @@
       aria-labelledby="fasting-print-title"
     >
       <div class="modal-card print-modal-card">
+        <div id="fasting-print-sheet" class="print-sheet">
+          <header class="print-sheet-header">
+            <h2 id="fasting-print-title" class="print-sheet-title">
+              GlycoTrace &mdash; Fasting Blood Sugar History
+            </h2>
+            <p id="fasting-print-meta" class="print-sheet-meta tabular"></p>
+          </header>
+          <ol id="fasting-print-list" class="print-fasting-list"></ol>
+        </div>
+
         <div class="print-modal-toolbar">
           <div class="print-sort-toggle" role="group" aria-label="Sort fasting readings">
             <button
@@ -803,7 +813,7 @@
               data-fasting-sort="asc"
               aria-pressed="true"
             >
-              Oldest First
+              Oldest &uarr;
             </button>
             <button
               type="button"
@@ -812,27 +822,26 @@
               data-fasting-sort="desc"
               aria-pressed="false"
             >
-              Newest First
+              Newest &darr;
             </button>
           </div>
           <div class="print-modal-actions">
-            <button type="button" id="fasting-print-action-btn" class="btn btn-primary btn-sm">
+            <button
+              type="button"
+              id="fasting-print-action-btn"
+              class="btn btn-primary btn-sm print-action-btn"
+            >
               Print / Save PDF
             </button>
-            <button type="button" id="close-fasting-print-btn" class="btn btn-secondary btn-sm">
-              Close
+            <button
+              type="button"
+              id="close-fasting-print-btn"
+              class="btn btn-secondary btn-sm print-close-btn"
+              aria-label="Close fasting print preview"
+            >
+              &#10005;
             </button>
           </div>
-        </div>
-
-        <div id="fasting-print-sheet" class="print-sheet">
-          <header class="print-sheet-header">
-            <h2 id="fasting-print-title" class="print-sheet-title">
-              GlycoTrace &mdash; Fasting Blood Sugar History
-            </h2>
-            <p id="fasting-print-meta" class="print-sheet-meta tabular"></p>
-          </header>
-          <ol id="fasting-print-list" class="print-fasting-list"></ol>
         </div>
       </div>
     </div>
@@ -847,6 +856,16 @@
       aria-labelledby="fiber-print-title"
     >
       <div class="modal-card print-modal-card">
+        <div id="fiber-print-sheet" class="print-sheet">
+          <header class="print-sheet-header">
+            <h2 id="fiber-print-title" class="print-sheet-title">
+              GlycoTrace &mdash; Daily Fiber History
+            </h2>
+            <p id="fiber-print-meta" class="print-sheet-meta tabular"></p>
+          </header>
+          <ol id="fiber-print-list" class="print-fiber-list"></ol>
+        </div>
+
         <div class="print-modal-toolbar">
           <div class="print-sort-toggle" role="group" aria-label="Sort daily fiber log">
             <button
@@ -856,7 +875,7 @@
               data-fiber-sort="asc"
               aria-pressed="true"
             >
-              Oldest First
+              Oldest &uarr;
             </button>
             <button
               type="button"
@@ -865,27 +884,26 @@
               data-fiber-sort="desc"
               aria-pressed="false"
             >
-              Newest First
+              Newest &darr;
             </button>
           </div>
           <div class="print-modal-actions">
-            <button type="button" id="fiber-print-action-btn" class="btn btn-primary btn-sm">
+            <button
+              type="button"
+              id="fiber-print-action-btn"
+              class="btn btn-primary btn-sm print-action-btn"
+            >
               Print / Save PDF
             </button>
-            <button type="button" id="close-fiber-print-btn" class="btn btn-secondary btn-sm">
-              Close
+            <button
+              type="button"
+              id="close-fiber-print-btn"
+              class="btn btn-secondary btn-sm print-close-btn"
+              aria-label="Close daily fiber print preview"
+            >
+              &#10005;
             </button>
           </div>
-        </div>
-
-        <div id="fiber-print-sheet" class="print-sheet">
-          <header class="print-sheet-header">
-            <h2 id="fiber-print-title" class="print-sheet-title">
-              GlycoTrace &mdash; Daily Fiber History
-            </h2>
-            <p id="fiber-print-meta" class="print-sheet-meta tabular"></p>
-          </header>
-          <ol id="fiber-print-list" class="print-fiber-list"></ol>
         </div>
       </div>
     </div>
@@ -896,7 +914,7 @@
       <button type="button" id="toast-undo-btn" class="toast-undo-btn" hidden>Undo</button>
     </div>
 
-    <script src="./fiber-dictionary.js?v=31" defer></script>
-    <script src="./app.js?v=31" defer></script>
+    <script src="./fiber-dictionary.js?v=32" defer></script>
+    <script src="./app.js?v=32" defer></script>
   </body>
 </html>
