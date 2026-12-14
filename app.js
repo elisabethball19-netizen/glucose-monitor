@@ -15,7 +15,6 @@
     'daytime',
     'fasting',
     'rollingAvg',
-    'dailyFiber',
     'exercise',
     'food',
     'bedtimeSnack',
@@ -194,7 +193,6 @@
       daytime: true,
       fasting: true,
       rollingAvg: true,
-      dailyFiber: true,
       exercise: true,
       food: true,
       bedtimeSnack: true,
@@ -202,14 +200,15 @@
       states: true,
       other: true,
     },
+    chartMealScope: 'linked', // 'linked' | 'all'
     inspectedId: null,
     inspectedFactor: null,
-    inspectedFiberDay: null,
     inlineEditEntryId: null,
     inlineEditDraft: null,
     pendingDeleteId: null,
     searchQuery: '',
     fastingPrintSort: 'asc',
+    fiberPrintSort: 'asc',
     undoSnapshot: null,
     undoTimer: null,
     deferredInstallPrompt: null,
@@ -317,6 +316,9 @@
     rangeBtns: document.querySelectorAll('.range-btn'),
     chartContextFilter: document.getElementById('chart-context-filter'),
     overlayBtns: document.querySelectorAll('.overlay-toggle'),
+    mealScopeToggle: document.querySelector('.meal-scope-toggle'),
+    mealScopeLinkedBtn: document.getElementById('meal-scope-linked-btn'),
+    mealScopeAllBtn: document.getElementById('meal-scope-all-btn'),
     chartContainer: document.getElementById('chart-container'),
     correlationSvg: document.getElementById('correlation-svg'),
     chartInspector: document.getElementById('chart-inspector'),
@@ -331,6 +333,7 @@
     fiberWeekSummary: document.getElementById('fiber-week-summary'),
     recentCountLabel: document.getElementById('recent-count-label'),
     printFastingBtn: document.getElementById('print-fasting-btn'),
+    printFiberBtn: document.getElementById('print-fiber-btn'),
     logSearchInput: document.getElementById('log-search-input'),
     recentLogList: document.getElementById('recent-log-list'),
     fastingPrintModal: document.getElementById('fasting-print-modal'),
@@ -340,6 +343,13 @@
     closeFastingPrintBtn: document.getElementById('close-fasting-print-btn'),
     fastingPrintMeta: document.getElementById('fasting-print-meta'),
     fastingPrintList: document.getElementById('fasting-print-list'),
+    fiberPrintModal: document.getElementById('fiber-print-modal'),
+    fiberSortAscBtn: document.getElementById('fiber-sort-asc-btn'),
+    fiberSortDescBtn: document.getElementById('fiber-sort-desc-btn'),
+    fiberPrintActionBtn: document.getElementById('fiber-print-action-btn'),
+    closeFiberPrintBtn: document.getElementById('close-fiber-print-btn'),
+    fiberPrintMeta: document.getElementById('fiber-print-meta'),
+    fiberPrintList: document.getElementById('fiber-print-list'),
     loadSampleBtn: document.getElementById('load-sample-btn'),
     exportJsonBtn: document.getElementById('export-json-btn'),
     importJsonInput: document.getElementById('import-json-input'),
@@ -1449,7 +1459,6 @@
         saveChartPrefs();
         state.inspectedId = null;
         state.inspectedFactor = null;
-        state.inspectedFiberDay = null;
         renderChart();
         renderSummary();
       });
@@ -1469,7 +1478,6 @@
       saveChartPrefs();
       state.inspectedId = null;
       state.inspectedFactor = null;
-      state.inspectedFiberDay = null;
       renderChart();
       renderSummary();
     });
@@ -1480,6 +1488,7 @@
         if (!key) return;
         const next = !state.chartOverlays[key];
         setOverlayState(key, next);
+        syncChartControlsUI();
         saveChartPrefs();
         if (key === 'daytime' || key === 'fasting') {
           if (state.inspectedId && !state.inspectedFactor) {
@@ -1490,8 +1499,6 @@
             }
           }
           renderSummary();
-        } else if (key === 'dailyFiber' && !next) {
-          state.inspectedFiberDay = null;
         } else if (!next && state.inspectedFactor === key) {
           state.inspectedId = null;
           state.inspectedFactor = null;
@@ -1499,6 +1506,27 @@
         renderChart();
       });
     });
+
+    const setMealScope = (scope) => {
+      state.chartMealScope = scope === 'all' ? 'all' : 'linked';
+      syncChartControlsUI();
+      saveChartPrefs();
+      if (
+        state.chartMealScope === 'linked' &&
+        state.inspectedId &&
+        (state.inspectedFactor === 'food' || state.inspectedFactor === 'bedtimeSnack')
+      ) {
+        state.inspectedId = null;
+        state.inspectedFactor = null;
+      }
+      renderChart({ preserveScroll: true });
+    };
+    if (el.mealScopeLinkedBtn) {
+      el.mealScopeLinkedBtn.addEventListener('click', () => setMealScope('linked'));
+    }
+    if (el.mealScopeAllBtn) {
+      el.mealScopeAllBtn.addEventListener('click', () => setMealScope('all'));
+    }
 
     document.querySelectorAll('a[href="#chart-section"]').forEach((link) => {
       link.addEventListener('click', () => {
@@ -1568,9 +1596,47 @@
         }
       });
     }
+
+    if (el.printFiberBtn) {
+      el.printFiberBtn.addEventListener('click', openFiberPrintModal);
+    }
+    if (el.closeFiberPrintBtn) {
+      el.closeFiberPrintBtn.addEventListener('click', closeFiberPrintModal);
+    }
+    if (el.fiberPrintActionBtn) {
+      el.fiberPrintActionBtn.addEventListener('click', () => {
+        if (typeof window.print === 'function') {
+          window.print();
+        }
+      });
+    }
+    if (el.fiberSortAscBtn) {
+      el.fiberSortAscBtn.addEventListener('click', () => {
+        state.fiberPrintSort = 'asc';
+        renderFiberPrintView();
+      });
+    }
+    if (el.fiberSortDescBtn) {
+      el.fiberSortDescBtn.addEventListener('click', () => {
+        state.fiberPrintSort = 'desc';
+        renderFiberPrintView();
+      });
+    }
+    if (el.fiberPrintModal) {
+      el.fiberPrintModal.addEventListener('click', (e) => {
+        if (e.target === el.fiberPrintModal) {
+          closeFiberPrintModal();
+        }
+      });
+    }
+
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && el.fastingPrintModal && !el.fastingPrintModal.hidden) {
-        closeFastingPrintModal();
+      if (e.key === 'Escape') {
+        if (el.fastingPrintModal && !el.fastingPrintModal.hidden) {
+          closeFastingPrintModal();
+        } else if (el.fiberPrintModal && !el.fiberPrintModal.hidden) {
+          closeFiberPrintModal();
+        }
       }
     });
 
@@ -3436,6 +3502,9 @@
           }
         });
       }
+      if (parsed.chartMealScope === 'all' || parsed.chartMealScope === 'linked') {
+        state.chartMealScope = parsed.chartMealScope;
+      }
     } catch {
       // Ignore malformed stored chart preferences
     }
@@ -3447,6 +3516,7 @@
         chartRange: state.chartRange,
         chartContext: state.chartContext,
         chartOverlays: { ...state.chartOverlays },
+        chartMealScope: state.chartMealScope,
       };
       localStorage.setItem(CHART_PREFS_KEY, JSON.stringify(payload));
     } catch {
@@ -3480,6 +3550,20 @@
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-pressed', String(isActive));
     });
+
+    const isAllMeals = state.chartMealScope === 'all';
+    if (el.mealScopeLinkedBtn) {
+      el.mealScopeLinkedBtn.classList.toggle('is-selected', !isAllMeals);
+      el.mealScopeLinkedBtn.setAttribute('aria-pressed', String(!isAllMeals));
+    }
+    if (el.mealScopeAllBtn) {
+      el.mealScopeAllBtn.classList.toggle('is-selected', isAllMeals);
+      el.mealScopeAllBtn.setAttribute('aria-pressed', String(isAllMeals));
+    }
+    if (el.mealScopeToggle) {
+      const anyMealOverlay = Boolean(state.chartOverlays.food || state.chartOverlays.bedtimeSnack);
+      el.mealScopeToggle.classList.toggle('is-muted', !anyMealOverlay);
+    }
   }
 
   function scrollChartToRecent() {
@@ -3846,6 +3930,47 @@
     return totals;
   }
 
+  function getLinkedMealMarkerKeys(glucosePoints) {
+    const linkedKeys = new Set();
+    const allMealCandidates = [
+      ...state.entries,
+      ...state.fiberEntries.map(fiberEntryToChartItem),
+    ];
+
+    glucosePoints.forEach((gEntry) => {
+      const f = gEntry.factors || {};
+      if (f.food) linkedKeys.add(`${gEntry.id}::food`);
+      if (f.bedtimeSnack) linkedKeys.add(`${gEntry.id}::bedtimeSnack`);
+
+      if (isFastingEntry(gEntry)) {
+        const drivers = getFastingDrivers(gEntry);
+        if (drivers?.priorFood) {
+          linkedKeys.add(`${drivers.priorFood.sourceEntryId}::${drivers.priorFood.factorKey}`);
+        }
+      }
+
+      if (normalizeContextName(gEntry.context) === 'After Meal') {
+        let latestTs = null;
+        let latestKey = null;
+        allMealCandidates.forEach((candidate) => {
+          if (candidate.id === gEntry.id) return;
+          const occ = getEntryMealEventTimestamp(candidate);
+          if (!Number.isFinite(occ) || occ >= gEntry.timestamp) return;
+          if (gEntry.timestamp - occ > FACTOR_AUTO_WINDOW_MS) return;
+          if (latestTs === null || occ > latestTs) {
+            latestTs = occ;
+            latestKey = candidate.factors?.bedtimeSnack && !candidate.factors?.food
+              ? `${candidate.id}::bedtimeSnack`
+              : `${candidate.id}::food`;
+          }
+        });
+        if (latestKey) linkedKeys.add(latestKey);
+      }
+    });
+
+    return linkedKeys;
+  }
+
   function renderChart(options = {}) {
     const preserveScroll = Boolean(options?.preserveScroll);
     const svg = el.correlationSvg;
@@ -3859,16 +3984,13 @@
       { key: 'other', label: 'Other', color: '#64748b' },
     ].filter((lane) => state.chartOverlays[lane.key]);
 
-    const showDailyFiber = Boolean(state.chartOverlays.dailyFiber);
     const containerW = Math.max(300, Math.round(el.chartContainer?.clientWidth || 0));
-    const plotH = 264;
-    const padTop = 24;
-    const fiberTrackGap = showDailyFiber ? 30 : 0;
-    const fiberTrackH = showDailyFiber ? 58 : 0;
-    const laneTopOffset = showDailyFiber ? fiberTrackGap + fiberTrackH + 18 : 22;
-    const laneHeight = 24;
-    const xAxisSpace = 30;
-    const padBottom = Math.max(72, laneTopOffset + activeLanes.length * laneHeight + xAxisSpace);
+    const plotH = 276;
+    const padTop = 36;
+    const laneTopOffset = 28;
+    const laneHeight = 26;
+    const xAxisSpace = 34;
+    const padBottom = Math.max(76, laneTopOffset + activeLanes.length * laneHeight + xAxisSpace);
     const height = padTop + plotH + padBottom;
 
     if (entries.length === 0) {
@@ -3890,18 +4012,36 @@
       return;
     }
 
+    const glucosePoints = entries.filter(isVisibleGlucoseEntry);
+    const linkedMealOnly = state.chartMealScope !== 'all';
+    const linkedMealKeys = linkedMealOnly ? getLinkedMealMarkerKeys(glucosePoints) : null;
+    const isLaneVisibleForEntry = (entry, laneKey) => {
+      if (!linkedMealOnly || (laneKey !== 'food' && laneKey !== 'bedtimeSnack')) {
+        return true;
+      }
+      return linkedMealKeys.has(`${entry.id}::${laneKey}`);
+    };
+
     const plottedTimestamps = [];
     entries.forEach((entry) => {
-      plottedTimestamps.push(entry.timestamp);
       const f = entry.factors || {};
       const entryStates = getEntryStates(entry);
-      activeLanes.forEach((lane) => {
+      const visibleEntryLanes = activeLanes.filter((lane) => {
         const hasMatch = lane.key === 'states' ? entryStates.length > 0 : Boolean(f[lane.key]);
-        if (!hasMatch) return;
+        return hasMatch && isLaneVisibleForEntry(entry, lane.key);
+      });
+      if (isVisibleGlucoseEntry(entry) || visibleEntryLanes.length > 0) {
+        plottedTimestamps.push(entry.timestamp);
+      }
+      visibleEntryLanes.forEach((lane) => {
         const occ = getFactorOccurredAt(entry, lane.key);
         if (Number.isFinite(occ)) plottedTimestamps.push(occ);
       });
     });
+
+    if (plottedTimestamps.length === 0) {
+      entries.forEach((entry) => plottedTimestamps.push(entry.timestamp));
+    }
 
     const xMin = Math.min(...plottedTimestamps);
     const xMax = Math.max(xMin + 3600000, ...plottedTimestamps);
@@ -3909,8 +4049,8 @@
     const pxPerDay = 98;
     const minPlotW = Math.min(12000, Math.max(220, Math.round(actualSpanDays * pxPerDay)));
     const padLeft = 84;
-    const isHorizScrollable = padLeft + minPlotW + (showDailyFiber ? 68 : 44) > containerW;
-    const padRight = isHorizScrollable ? 90 : showDailyFiber ? 68 : 44;
+    const isHorizScrollable = padLeft + minPlotW + 44 > containerW;
+    const padRight = isHorizScrollable ? 90 : 44;
     const width = Math.max(containerW, padLeft + minPlotW + padRight);
     const pad = {
       top: padTop,
@@ -3927,7 +4067,6 @@
     svg.style.height = `${height}px`;
 
     const { range: chartTarget } = getActiveChartTargetMode();
-    const glucosePoints = entries.filter(isVisibleGlucoseEntry);
     const fastingPoints = glucosePoints.filter(isFastingEntry);
     const daytimePoints = glucosePoints.filter((e) => !isFastingEntry(e));
     const minVal = glucosePoints.reduce((m, e) => Math.min(m, e.glucoseMgDl), 55);
@@ -3951,7 +4090,7 @@
     );
 
     // Vertical Day Gridlines & X-Axis Time Labels
-    const xLabelY = height - 8;
+    const xLabelY = height - 10;
     const calendarDays = [];
     {
       const startDay = new Date(xMin);
@@ -4034,64 +4173,6 @@
       );
     });
 
-    // Daily Total Fiber Bar Chart Track (underneath upper blood sugar chart)
-    const fiberTotalsMap = showDailyFiber ? getDailyFiberTotalsMap() : null;
-    if (showDailyFiber && fiberTotalsMap) {
-      const fiberTop = pad.top + plotH + fiberTrackGap;
-      const fiberBaseY = fiberTop + fiberTrackH;
-      const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
-      let maxDayFiber = goal;
-      calendarDays.forEach((dInfo) => {
-        const rec = fiberTotalsMap.get(dInfo.dayKey);
-        if (rec && rec.total > maxDayFiber) maxDayFiber = rec.total;
-      });
-      const fiberScaleMax = Math.max(goal, maxDayFiber, 20) * 1.15;
-      const goalY = fiberBaseY - (goal / fiberScaleMax) * fiberTrackH;
-
-      parts.push(
-        `<rect x="${pad.left}" y="${fiberTop}" width="${plotW}" height="${fiberTrackH}" rx="4" fill="#f8fafc" />`,
-      );
-      parts.push(
-        `<line x1="${pad.left}" y1="${fiberBaseY}" x2="${pad.left + plotW}" y2="${fiberBaseY}" stroke="#cbd5e1" stroke-width="1" />`,
-      );
-      const goalLabelY = Math.max(fiberTop + 10, Math.min(fiberBaseY - 2, goalY + 4));
-      parts.push(
-        `<line x1="${pad.left}" y1="${goalY.toFixed(1)}" x2="${pad.left + plotW}" y2="${goalY.toFixed(1)}" stroke="#0f766e" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3" />`,
-      );
-      parts.push(
-        `<text x="${pad.left}" y="${fiberTop - 8}" text-anchor="start" fill="#0f766e" font-size="11.5" font-weight="700">Daily Fiber</text>`,
-      );
-      if (isHorizScrollable) {
-        parts.push(
-          `<text x="${pad.left + plotW}" y="${fiberTop - 8}" text-anchor="end" fill="#0f766e" font-size="11.5" font-weight="700">Daily Fiber</text>`,
-        );
-      }
-      parts.push(
-        `<text x="${pad.left + plotW + 8}" y="${goalLabelY.toFixed(1)}" text-anchor="start" fill="#64748b" font-size="10" font-weight="600" font-family="ui-monospace, monospace">${goal}g goal</text>`,
-      );
-
-      const dayPx = plotW / Math.max(1, actualSpanDays);
-      const barW = Math.min(34, Math.max(8, Math.round(dayPx * 0.36)));
-      calendarDays.forEach((dInfo) => {
-        const rec = fiberTotalsMap.get(dInfo.dayKey);
-        if (!rec || rec.total <= 0) return;
-        const rawCenterX = toX(Math.max(xMin, Math.min(xMax, dInfo.noonTs)));
-        const cx = Math.max(pad.left + barW / 2 + 2, Math.min(pad.left + plotW - barW / 2 - 2, rawCenterX));
-        const barH = Math.max(4, Math.round((rec.total / fiberScaleMax) * fiberTrackH));
-        const barY = fiberBaseY - barH;
-        const metGoal = rec.total >= goal;
-        const isBarInspected = state.inspectedFiberDay === dInfo.dayKey;
-        const fillColor = metGoal ? '#15803d' : '#0f766e';
-        parts.push(`
-          <g class="chart-hit-target" data-fiber-day="${escapeHtml(dInfo.dayKey)}" style="cursor:pointer;">
-            <rect x="${(cx - barW / 2).toFixed(1)}" y="${barY.toFixed(1)}" width="${barW}" height="${barH}" rx="3" fill="${fillColor}" fill-opacity="${isBarInspected ? '1' : '0.82'}" ${isBarInspected ? 'stroke="#0f172a" stroke-width="1.5"' : ''} />
-            ${dayPx >= 26 ? `<text x="${cx.toFixed(1)}" y="${Math.max(fiberTop + 10, barY - 3).toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="700" font-family="ui-monospace, monospace">${rec.total}g</text>` : ''}
-            <rect x="${(cx - Math.max(16, barW / 2 + 4)).toFixed(1)}" y="${fiberTop}" width="${Math.max(32, barW + 8)}" height="${fiberTrackH}" fill="transparent" />
-          </g>
-        `);
-      });
-    }
-
     // Factor Track Lanes beneath main chart
     const laneTop = pad.top + plotH + laneTopOffset;
     activeLanes.forEach((lane, idx) => {
@@ -4167,7 +4248,7 @@
     });
 
     // Correlation Drop-Lines & Factor Markers (plotted at each factor's occurredAt)
-    const connectorBusY = pad.top + plotH + 6;
+    const connectorBusY = pad.top + plotH + 8;
     const markerItems = [];
     entries.forEach((entry) => {
       const f = entry.factors || {};
@@ -4177,8 +4258,8 @@
       const topY = hasVisibleReading ? toY(entry.glucoseMgDl) : pad.top + plotH;
 
       const matchedLanes = activeLanes.filter((lane) => {
-        if (lane.key === 'states') return entryStates.length > 0;
-        return Boolean(f[lane.key]);
+        const hasMatch = lane.key === 'states' ? entryStates.length > 0 : Boolean(f[lane.key]);
+        return hasMatch && isLaneVisibleForEntry(entry, lane.key);
       });
       if (matchedLanes.length === 0) return;
 
@@ -4278,6 +4359,7 @@
     const rollingByEntryId = new Map();
     const rollingWindowDays = actualSpanDays > 21 ? 7 : 3;
     const rollingWindowMs = rollingWindowDays * 86400000;
+    let pendingRollingLabel = null;
     if (state.chartOverlays.rollingAvg && glucosePoints.length >= 2) {
       const rollingPoints = glucosePoints.map((pt, idx) => {
         let sum = 0;
@@ -4302,14 +4384,11 @@
         `<path d="${rollingPathD}" fill="none" stroke="#ea580c" stroke-width="2.75" stroke-opacity="0.88" stroke-linejoin="round" stroke-linecap="round" pointer-events="none" />`,
       );
       const lastRp = rollingPoints[rollingPoints.length - 1];
-      const lx = Math.min(pad.left + plotW - 36, toX(lastRp.ts));
-      const ly = Math.max(pad.top + 12, toY(lastRp.val) - 10);
-      parts.push(
-        `<rect x="${(lx - 26).toFixed(1)}" y="${(ly - 12).toFixed(1)}" width="54" height="16" rx="4" fill="#fff7ed" stroke="#fdba74" stroke-width="1" pointer-events="none" />`,
-      );
-      parts.push(
-        `<text x="${(lx + 1).toFixed(1)}" y="${(ly - 1).toFixed(1)}" text-anchor="middle" fill="#c2410c" font-size="10" font-weight="700" font-family="ui-monospace, monospace" pointer-events="none">${rollingWindowDays}d ${Math.round(lastRp.val)}</text>`,
-      );
+      pendingRollingLabel = {
+        cx: Math.max(pad.left + 30, Math.min(pad.left + plotW - 30, toX(lastRp.ts))),
+        anchorY: toY(lastRp.val),
+        text: `${rollingWindowDays}d ${Math.round(lastRp.val)}`,
+      };
     }
 
     // Blood Sugar Point Markers (plotted at entry.timestamp / readingTimestamp)
@@ -4331,25 +4410,70 @@
       `);
     });
 
-    // Crisp Fasting Duration Callout Badges (collision-avoided, inspected prioritized)
-    const placedBadgeXs = [];
+    // Crisp Fasting Duration Callout Badges & Trend Pill (collision-avoided with generous vertical clearance)
+    const occupiedLabelBoxes = [];
+    const boxesOverlap = (a, b, padX = 6, padY = 4) =>
+      a.left - padX < b.right &&
+      a.right + padX > b.left &&
+      a.top - padY < b.bottom &&
+      a.bottom + padY > b.top;
+
     const orderedBadges = [...fastingDriverOverlays].sort(
       (a, b) => Number(b.isInspectedFasting) - Number(a.isInspectedFasting) || a.fx - b.fx,
     );
     orderedBadges.forEach(({ fx, fy, label, isInspectedFasting }) => {
-      if (!isInspectedFasting && placedBadgeXs.some((px) => Math.abs(px - fx) < 42)) return;
-      placedBadgeXs.push(fx);
-      const labelW = Math.max(34, label.length * 7 + 10);
+      const labelW = Math.max(36, label.length * 7 + 12);
       const labelH = 18;
-      const pillY = Math.max(pad.top + 2, fy - 31);
-      const textY = pillY + 13;
+      const boxLeft = Math.max(pad.left + 2, Math.min(pad.left + plotW - labelW - 2, fx - labelW / 2));
+      const aboveTop = Math.max(4, fy - 33);
+      const belowTop = fy + 15;
+      const aboveBox = { left: boxLeft, right: boxLeft + labelW, top: aboveTop, bottom: aboveTop + labelH };
+      const belowBox = { left: boxLeft, right: boxLeft + labelW, top: belowTop, bottom: belowTop + labelH };
+
+      let chosenBox = null;
+      if (!occupiedLabelBoxes.some((b) => boxesOverlap(aboveBox, b))) {
+        chosenBox = aboveBox;
+      } else if (
+        belowBox.bottom <= pad.top + plotH - 4 &&
+        !occupiedLabelBoxes.some((b) => boxesOverlap(belowBox, b))
+      ) {
+        chosenBox = belowBox;
+      } else if (isInspectedFasting) {
+        chosenBox = aboveBox;
+      }
+      if (!chosenBox) return;
+
+      occupiedLabelBoxes.push(chosenBox);
+      const textX = chosenBox.left + labelW / 2;
+      const textY = chosenBox.top + 12.5;
       parts.push(
-        `<rect x="${(fx - labelW / 2).toFixed(1)}" y="${pillY.toFixed(1)}" width="${labelW}" height="${labelH}" rx="4" fill="${isInspectedFasting ? '#e0f2fe' : '#f0f9ff'}" stroke="${isInspectedFasting ? '#0284c7' : '#7dd3fc'}" stroke-width="${isInspectedFasting ? '1.3' : '1'}" pointer-events="none" />`,
+        `<rect x="${chosenBox.left.toFixed(1)}" y="${chosenBox.top.toFixed(1)}" width="${labelW}" height="${labelH}" rx="4" fill="${isInspectedFasting ? '#e0f2fe' : '#f0f9ff'}" stroke="${isInspectedFasting ? '#0284c7' : '#7dd3fc'}" stroke-width="${isInspectedFasting ? '1.3' : '1'}" pointer-events="none" />`,
       );
       parts.push(
-        `<text x="${fx.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" fill="#0369a1" font-size="11" font-weight="700" font-family="ui-monospace, monospace" pointer-events="none">${escapeHtml(label)}</text>`,
+        `<text x="${textX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" fill="#0369a1" font-size="11" font-weight="700" font-family="ui-monospace, monospace" pointer-events="none">${escapeHtml(label)}</text>`,
       );
     });
+
+    if (pendingRollingLabel) {
+      const pillW = 54;
+      const pillH = 16;
+      const left = pendingRollingLabel.cx - pillW / 2;
+      const topAbove = Math.max(4, pendingRollingLabel.anchorY - 26);
+      const topBelow = Math.min(pad.top + plotH - pillH - 4, pendingRollingLabel.anchorY + 10);
+      const aboveBox = { left, right: left + pillW, top: topAbove, bottom: topAbove + pillH };
+      const belowBox = { left, right: left + pillW, top: topBelow, bottom: topBelow + pillH };
+      const chosen = !occupiedLabelBoxes.some((b) => boxesOverlap(aboveBox, b))
+        ? aboveBox
+        : !occupiedLabelBoxes.some((b) => boxesOverlap(belowBox, b))
+          ? belowBox
+          : aboveBox;
+      parts.push(
+        `<rect x="${chosen.left.toFixed(1)}" y="${chosen.top.toFixed(1)}" width="${pillW}" height="${pillH}" rx="4" fill="#fff7ed" stroke="#fdba74" stroke-width="1" pointer-events="none" />`,
+      );
+      parts.push(
+        `<text x="${(chosen.left + pillW / 2).toFixed(1)}" y="${(chosen.top + 11.5).toFixed(1)}" text-anchor="middle" fill="#c2410c" font-size="10" font-weight="700" font-family="ui-monospace, monospace" pointer-events="none">${escapeHtml(pendingRollingLabel.text)}</text>`,
+      );
+    }
 
     // Inspected vertical crosshair
     if (inspectedEntry) {
@@ -4366,21 +4490,11 @@
 
     svg.querySelectorAll('.chart-hit-target').forEach((node) => {
       const inspectHandler = () => {
-        const fiberDay = node.getAttribute('data-fiber-day');
-        if (fiberDay) {
-          if (state.inspectedFiberDay === fiberDay && !state.inspectedId) return;
-          state.inspectedFiberDay = fiberDay;
-          state.inspectedId = null;
-          state.inspectedFactor = null;
-          renderChart({ preserveScroll: true });
-          return;
-        }
         const id = node.getAttribute('data-entry-id');
         const factorKey = node.getAttribute('data-factor-key') || null;
-        if (!id || (state.inspectedId === id && state.inspectedFactor === factorKey && !state.inspectedFiberDay)) return;
+        if (!id || (state.inspectedId === id && state.inspectedFactor === factorKey)) return;
         state.inspectedId = id;
         state.inspectedFactor = factorKey;
-        state.inspectedFiberDay = null;
         renderChart({ preserveScroll: true });
       };
       node.addEventListener('pointerenter', inspectHandler);
@@ -4392,11 +4506,7 @@
     }
 
     const inspectedBaseline = inspectedEntry ? rollingByEntryId.get(inspectedEntry.id) || null : null;
-    const inspectedFiberInfo =
-      showDailyFiber && state.inspectedFiberDay && fiberTotalsMap?.has(state.inspectedFiberDay)
-        ? { dayKey: state.inspectedFiberDay, ...fiberTotalsMap.get(state.inspectedFiberDay) }
-        : null;
-    renderInspector(inspectedEntry, inspectedFactor, inspectedBaseline, inspectedFiberInfo);
+    renderInspector(inspectedEntry, inspectedFactor, inspectedBaseline);
   }
 
   function formatSingleFactorDetail(entry, factorKey) {
@@ -4445,37 +4555,11 @@
     return null;
   }
 
-  function renderInspector(entry, factorKey, baselineInfo = null, fiberDayInfo = null) {
-    if (fiberDayInfo) {
-      const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
-      const diff = roundFiber(goal - fiberDayInfo.total);
-      const goalStatus =
-        diff > 0 ? `${diff}g under ${goal}g goal` : diff === 0 ? `Hit ${goal}g goal` : `+${roundFiber(-diff)}g over ${goal}g goal`;
-      const topFoods = fiberDayInfo.items
-        .slice(0, 4)
-        .map((it) => `${it.foodName} (${it.fiberG}g)`)
-        .join(', ');
-      const dateLabel = new Date(`${fiberDayInfo.dayKey}T12:00:00`).toLocaleDateString(undefined, {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      });
-      el.chartInspector.innerHTML = `
-        <div class="inspector-details">
-          <strong>Daily Fiber</strong>
-          <span class="meta-sep">·</span>
-          <span class="tabular"><strong>${fiberDayInfo.total} g</strong> (${escapeHtml(goalStatus)})</span>
-          ${topFoods ? `<span class="meta-sep">·</span><span>${escapeHtml(topFoods)}</span>` : ''}
-        </div>
-        <span class="tabular">${escapeHtml(dateLabel)}</span>
-      `;
-      return;
-    }
-
+  function renderInspector(entry, factorKey, baselineInfo = null) {
     if (!entry) {
       el.chartInspector.innerHTML = `
         <span class="inspector-placeholder">
-          Tap or hover any reading point, fiber bar, or factor marker on the timeline to inspect details.
+          Tap or hover any reading point or factor marker on the timeline to inspect details.
         </span>
       `;
       return;
@@ -5429,6 +5513,79 @@
     el.fastingPrintModal.hidden = true;
     if (el.printFastingBtn && typeof el.printFastingBtn.focus === 'function') {
       el.printFastingBtn.focus();
+    }
+  }
+
+  function renderFiberPrintView() {
+    if (!el.fiberPrintList || !el.fiberPrintMeta) return;
+    const totalsMap = getDailyFiberTotalsMap();
+    const goal = state.fiberGoalG || DEFAULT_FIBER_GOAL_G;
+    const daysChrono = Array.from(totalsMap.entries())
+      .map(([dayKey, rec]) => ({ dayKey, total: roundFiber(rec.total) }))
+      .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+
+    const isDesc = state.fiberPrintSort === 'desc';
+    if (el.fiberSortAscBtn) {
+      el.fiberSortAscBtn.classList.toggle('is-selected', !isDesc);
+      el.fiberSortAscBtn.setAttribute('aria-pressed', String(!isDesc));
+    }
+    if (el.fiberSortDescBtn) {
+      el.fiberSortDescBtn.classList.toggle('is-selected', isDesc);
+      el.fiberSortDescBtn.setAttribute('aria-pressed', String(isDesc));
+    }
+
+    if (daysChrono.length === 0) {
+      el.fiberPrintMeta.textContent = 'No fiber items logged yet.';
+      el.fiberPrintList.innerHTML =
+        '<li class="print-fasting-empty">Log meals, bedtime snacks, or fiber items to print or save a daily fiber summary.</li>';
+      if (el.fiberPrintActionBtn) el.fiberPrintActionBtn.disabled = true;
+      return;
+    }
+
+    if (el.fiberPrintActionBtn) el.fiberPrintActionBtn.disabled = false;
+
+    const firstDate = formatPrintDate(new Date(`${daysChrono[0].dayKey}T12:00:00`).getTime());
+    const lastDate = formatPrintDate(
+      new Date(`${daysChrono[daysChrono.length - 1].dayKey}T12:00:00`).getTime(),
+    );
+    const dateRange = firstDate === lastDate ? firstDate : `${firstDate} – ${lastDate}`;
+    const hitCount = daysChrono.filter((d) => d.total >= goal).length;
+    const missedCount = daysChrono.length - hitCount;
+    const dayLabel = `${daysChrono.length} day${daysChrono.length === 1 ? '' : 's'}`;
+    el.fiberPrintMeta.textContent = `${dateRange} · ${dayLabel} · ${hitCount} hit, ${missedCount} missed (Goal: ${goal}g)`;
+
+    const ordered = isDesc ? [...daysChrono].reverse() : daysChrono;
+    el.fiberPrintList.innerHTML = ordered
+      .map(({ dayKey, total }) => {
+        const dateStr = formatPrintDate(new Date(`${dayKey}T12:00:00`).getTime());
+        const metGoal = total >= goal;
+        const badgeHtml = metGoal
+          ? '<span class="print-fiber-badge is-met">&#10003; Met goal</span>'
+          : `<span class="print-fiber-badge is-missed">&#10005; Missed goal (-${roundFiber(goal - total)}g)</span>`;
+        return `
+          <li class="print-fiber-item tabular">
+            <span class="print-fiber-main">${escapeHtml(dateStr)} &mdash; <strong>${total}g</strong> / ${goal}g</span>
+            ${badgeHtml}
+          </li>
+        `;
+      })
+      .join('');
+  }
+
+  function openFiberPrintModal() {
+    if (!el.fiberPrintModal) return;
+    renderFiberPrintView();
+    el.fiberPrintModal.hidden = false;
+    if (el.closeFiberPrintBtn && typeof el.closeFiberPrintBtn.focus === 'function') {
+      el.closeFiberPrintBtn.focus();
+    }
+  }
+
+  function closeFiberPrintModal() {
+    if (!el.fiberPrintModal) return;
+    el.fiberPrintModal.hidden = true;
+    if (el.printFiberBtn && typeof el.printFiberBtn.focus === 'function') {
+      el.printFiberBtn.focus();
     }
   }
 

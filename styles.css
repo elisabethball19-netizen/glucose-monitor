@@ -897,9 +897,6 @@ select:focus-visible {
   flex-shrink: 0;
 }
 
-.swatch-daily-fiber {
-  background: #0f766e;
-}
 .swatch-food {
   background: var(--food-color);
 }
@@ -1499,6 +1496,40 @@ select:focus-visible {
   border-radius: 6px;
 }
 
+.meal-scope-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.meal-scope-toggle.is-muted {
+  opacity: 0.55;
+}
+
+.meal-scope-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  min-height: 24px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.meal-scope-btn.is-selected {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
 .chart-container {
   width: 100%;
   max-width: 100%;
@@ -1579,7 +1610,7 @@ select:focus-visible {
 @media (min-width: 700px) {
   .recent-controls {
     width: auto;
-    max-width: 460px;
+    max-width: 580px;
   }
 }
 
@@ -2430,12 +2461,63 @@ select:focus-visible {
 }
 
 .print-fasting-empty {
+  column-span: all;
   padding: 20px 12px;
   text-align: center;
   color: var(--text-subtle);
   font-size: 0.875rem;
   border: 1px dashed var(--border);
   border-radius: var(--radius-md);
+}
+
+.print-fiber-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.print-fiber-item {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: #0f172a;
+}
+
+.print-fiber-main {
+  min-width: 0;
+}
+
+.print-fiber-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.print-fiber-badge.is-met {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.print-fiber-badge.is-missed {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
 }
 
 @media print {
@@ -2502,7 +2584,9 @@ select:focus-visible {
   .print-sheet-title,
   .print-sheet-meta,
   .print-fasting-item,
-  .print-fasting-dur {
+  .print-fasting-dur,
+  .print-fiber-item,
+  .print-fiber-main {
     color: #000000 !important;
   }
 
@@ -2517,5 +2601,28 @@ select:focus-visible {
     border-bottom-color: #cbd5e1 !important;
     font-size: 9.5pt !important;
     padding: 3px 0 !important;
+  }
+
+  .print-fiber-item {
+    border-bottom-color: #cbd5e1 !important;
+    font-size: 9.5pt !important;
+    padding: 4px 0 !important;
+  }
+
+  .print-fiber-badge {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 8.5pt !important;
+    padding: 1px 6px !important;
+  }
+
+  .print-fiber-badge.is-met {
+    border: 1px solid #64748b !important;
+    font-weight: 600 !important;
+  }
+
+  .print-fiber-badge.is-missed {
+    border: 1.5px solid #000000 !important;
+    font-weight: 700 !important;
   }
 }
