@@ -180,16 +180,16 @@
     exerciseHistory: [],
     customFactors: [],
     customStates: [],
-    logMode: 'reading', // 'reading' | 'meal' | 'bedtimeSnack' | 'activity'
-    selectedContext: '',
+    logMode: 'meal', // 'reading' | 'meal' | 'bedtimeSnack' | 'activity'
+    selectedContext: 'Meal',
     selectedStates: [],
-    autoOpenedFactor: null,
+    autoOpenedFactor: 'food',
     timingManualOverride: false,
     eventTimeManualOverride: false,
     mealItems: [createEmptyMealItem()],
     editingLegacyFiberId: '',
     activeFactors: {
-      food: false,
+      food: true,
       bedtimeSnack: false,
       exercise: false,
       otcMeds: false,
@@ -401,7 +401,7 @@
   clearTimestampInput();
   clearEventTimestampInput();
   renderMealItems();
-  syncLogModeUI();
+  setLogMode('meal');
   bindEvents();
   renderAll();
 
@@ -3322,10 +3322,10 @@
     el.glucoseInput.value = '';
     clearTimestampInput();
     clearEventTimestampInput();
-    state.logMode = 'reading';
-    state.selectedContext = '';
+    state.logMode = 'meal';
+    state.selectedContext = 'Meal';
     state.selectedStates = [];
-    state.autoOpenedFactor = null;
+    state.autoOpenedFactor = 'food';
     state.timingManualOverride = false;
     state.eventTimeManualOverride = false;
     state.mealItems = [createEmptyMealItem()];
@@ -3333,7 +3333,7 @@
     el.contextNoteInput.value = '';
     el.bedtimeSnackTime.value = '';
     state.activeFactors = {
-      food: false,
+      food: true,
       bedtimeSnack: false,
       exercise: false,
       otcMeds: false,

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'glycotrace-pwa-v34';
+const CACHE_NAME = 'glycotrace-pwa-v35';
 
 const APP_SHELL_ASSETS = [
   './',
